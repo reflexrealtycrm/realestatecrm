@@ -2,9 +2,17 @@
 
 import { useSearchParams } from "next/navigation";
 import { LeadsTable } from "@/components/LeadsTable";
+import { LEAD_STATUSES, type LeadStatus } from "@/lib/data";
+
+function isLeadStatus(value: string | null): value is LeadStatus {
+  return LEAD_STATUSES.includes(value as LeadStatus);
+}
 
 export function LeadsView() {
-  const q = useSearchParams().get("q") ?? "";
-  // key resets the table's search box when a new top-bar search arrives
-  return <LeadsTable key={q} title="All Leads" initialQuery={q} />;
+  const params = useSearchParams();
+  const q = params.get("q") ?? "";
+  const rawStatus = params.get("status");
+  const status = isLeadStatus(rawStatus) ? rawStatus : "all";
+  // key resets the table's filters when new URL filters arrive
+  return <LeadsTable key={`${q}|${status}`} title="All Leads" initialQuery={q} initialStatus={status} />;
 }

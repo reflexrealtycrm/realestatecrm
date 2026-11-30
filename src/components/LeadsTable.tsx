@@ -12,11 +12,12 @@ type Props = {
   /** Show only the first N matching rows, plus a "View all" link. */
   limit?: number;
   initialQuery?: string;
+  initialStatus?: LeadStatus | "all";
 };
 
-export function LeadsTable({ title, limit, initialQuery = "" }: Props) {
+export function LeadsTable({ title, limit, initialQuery = "", initialStatus = "all" }: Props) {
   const [query, setQuery] = useState(initialQuery);
-  const [status, setStatus] = useState<LeadStatus | "all">("all");
+  const [status, setStatus] = useState<LeadStatus | "all">(initialStatus);
   const [source, setSource] = useState<LeadSource | "all">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 

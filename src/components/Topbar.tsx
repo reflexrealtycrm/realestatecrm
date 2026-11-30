@@ -1,18 +1,10 @@
-import Link from "next/link";
 import { Bell, CircleHelp, Search } from "lucide-react";
-import { Logo } from "./Sidebar";
+import { MobileNav } from "./MobileNav";
 
 export function Topbar({ title }: { title: string }) {
   return (
     <header className="rounded-2xl border border-slate-200/70 bg-white px-5 py-3">
-      {/* Small screens: logo + page links, since the sidebar is hidden */}
-      <div className="mb-3 flex items-center justify-between lg:hidden">
-        <Logo />
-        <nav aria-label="Main menu" className="flex gap-4 text-sm font-medium text-slate-600">
-          <Link href="/" className="hover:text-slate-900">Dashboard</Link>
-          <Link href="/leads" className="hover:text-slate-900">Leads</Link>
-        </nav>
-      </div>
+      <MobileNav className="mb-3 lg:hidden" />
 
       <div className="flex items-center gap-4">
         <h1 className="hidden text-lg font-semibold text-slate-900 sm:block">{title}</h1>

@@ -60,42 +60,38 @@ export const leads: Lead[] = [
   { id: "PD2A69", date: "2026-11-29", client: "Divya Menon", phone: "+91 90220 11234", project: "Sunrise Plots, Nashik", property: "Plot", source: "Website", status: "Booked", budget: 4200000, agent: "Karan Shah" },
 ];
 
-export type Stat = {
-  label: string;
-  value: string;
-  change: number;
-  icon: "leads" | "visits" | "value" | "bookings";
+// ---- Overview page sample data ----
+
+export const scoreCards = {
+  leadHealth: { value: 82, note: "On track" },
+  daysToClose: { value: 25, note: "2.5 days faster than last month" },
 };
 
-export const stats: Stat[] = [
-  { label: "Total Leads", value: "2,480", change: 4.9, icon: "leads" },
-  { label: "Site Visits", value: "640", change: 2.7, icon: "visits" },
-  { label: "Booking Value", value: "₹18.6 Cr", change: 4.5, icon: "value" },
-  { label: "Bookings", value: "86", change: 3.4, icon: "bookings" },
-];
+export const loanApproval = {
+  client: "Riya Malhotra",
+  bank: "HDFC home loan",
+  project: "Skyline Towers",
+  minDays: 7,
+  maxDays: 10,
+  /** 0 to 1: how far along the approval is */
+  progress: 0.22,
+};
 
-/** Booking value per period, in rupees. */
-export const monthlyBookings = [
-  { label: "Jan", value: 98000000 },
-  { label: "Feb", value: 124000000 },
-  { label: "Mar", value: 86000000 },
-  { label: "Apr", value: 152000000 },
-  { label: "May", value: 74000000 },
-  { label: "Jun", value: 118000000 },
-  { label: "Jul", value: 186000000 },
-  { label: "Aug", value: 132000000 },
-  { label: "Sep", value: 94000000 },
-  { label: "Oct", value: 108000000 },
-  { label: "Nov", value: 142000000 },
-  { label: "Dec", value: 126000000 },
-];
+export const documents = { count: 2, latest: ["Agreement", "Brochure"] };
 
-export const yearlyBookings = [
-  { label: "2022", value: 820000000 },
-  { label: "2023", value: 1040000000 },
-  { label: "2024", value: 1180000000 },
-  { label: "2025", value: 1360000000 },
-  { label: "2026", value: 1540000000 },
-];
+export type PropertyTone = "green" | "blue" | "orange";
 
-export const monthlyTarget = { achieved: 177000000, target: 250000000 };
+export type TopProperty = {
+  title: string;
+  location: string;
+  price: number;
+  tag: string;
+  highlight: boolean;
+  tone: PropertyTone;
+};
+
+export const topProperties: TopProperty[] = [
+  { title: "3 BHK · Skyline Towers", location: "Pune", price: 14200000, tag: "Hot", highlight: true, tone: "green" },
+  { title: "2 BHK · Lakeview Heights", location: "Powai", price: 18700000, tag: "Best seller", highlight: true, tone: "blue" },
+  { title: "Villa · Palm Grove", location: "Lonavala", price: 32500000, tag: "New launch", highlight: false, tone: "orange" },
+];

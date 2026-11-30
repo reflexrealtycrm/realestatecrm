@@ -1,42 +1,37 @@
-import { BookingsChart } from "@/components/BookingsChart";
-import { ExportButton } from "@/components/ExportButton";
-import { LeadsTable } from "@/components/LeadsTable";
-import { StatCard } from "@/components/StatCard";
-import { TargetGauge } from "@/components/TargetGauge";
-import { TodayDate } from "@/components/TodayDate";
-import { Topbar } from "@/components/Topbar";
-import { stats } from "@/lib/data";
+import { ConnectCard } from "@/components/overview/ConnectCard";
+import { LoanCard } from "@/components/overview/LoanCard";
+import { OverviewHeader } from "@/components/overview/OverviewHeader";
+import { ProjectsSection } from "@/components/overview/ProjectsSection";
+import { ScoreCard } from "@/components/overview/ScoreCard";
+import { TopProperties } from "@/components/overview/TopProperties";
+import { UploadCard } from "@/components/overview/UploadCard";
+import { scoreCards } from "@/lib/data";
 
-export default function DashboardPage() {
+export default function OverviewPage() {
   return (
-    <>
-      <Topbar title="Overview" />
+    <div className="grid grid-cols-1 gap-5 pb-4 sm:grid-cols-2 xl:grid-cols-12">
+      <OverviewHeader className="sm:col-span-2 xl:col-span-8" />
+      <UploadCard className="xl:col-span-2" />
+      <ConnectCard className="xl:col-span-2" />
 
-      <div className="flex flex-wrap items-end justify-between gap-3 px-1">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-900">Welcome back, Admin!</h2>
-          <p className="mt-1 text-sm text-slate-500"><TodayDate /></p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700">This Month</span>
-          <ExportButton />
-        </div>
-      </div>
+      <ScoreCard
+        title="Lead health score"
+        value={scoreCards.leadHealth.value}
+        note={scoreCards.leadHealth.note}
+        tone="green"
+        className="xl:col-span-4"
+      />
+      <ScoreCard
+        title="Avg. days to close"
+        value={scoreCards.daysToClose.value}
+        note={scoreCards.daysToClose.note}
+        tone="orange"
+        className="xl:col-span-4"
+      />
+      <LoanCard className="sm:col-span-2 xl:col-span-4" />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <StatCard key={stat.label} stat={stat} />
-        ))}
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <BookingsChart />
-        </div>
-        <TargetGauge />
-      </div>
-
-      <LeadsTable title="Recent Leads" limit={6} />
-    </>
+      <ProjectsSection className="sm:col-span-2 xl:col-span-6" />
+      <TopProperties className="sm:col-span-2 xl:col-span-6" />
+    </div>
   );
 }
