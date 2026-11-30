@@ -44,24 +44,32 @@ export function OverviewHeader({ className = "" }: { className?: string }) {
         </div>
       </div>
 
-      <dl className="mt-6 flex flex-wrap items-center gap-x-10 gap-y-4">
-        {stats.map((s) => (
-          <div key={s.tag} className="flex items-center gap-2.5">
-            <dt className="order-2">
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] ${
-                  s.lime ? "bg-[#d9f536] text-zinc-900" : "bg-white/80 text-zinc-500"
-                }`}
-              >
-                {s.tag}
-              </span>
-            </dt>
-            <dd className="order-1 text-zinc-800">
-              <DotNumber value={s.value} className="h-7" />
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="mt-6 flex flex-wrap items-center gap-x-10 gap-y-4">
+        <Link
+          href="/leads"
+          className="text-[24px] tracking-[-0.03em] text-zinc-400 transition-colors hover:text-zinc-900"
+        >
+          Leads
+        </Link>
+        <dl className="contents">
+          {stats.map((s) => (
+            <div key={s.tag} className="flex items-center gap-2.5">
+              <dt className="order-2">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] ${
+                    s.lime ? "bg-[#d9f536] text-zinc-900" : "bg-white/80 text-zinc-500"
+                  }`}
+                >
+                  {s.tag}
+                </span>
+              </dt>
+              <dd className="order-1 text-zinc-800">
+                <DotNumber value={s.value} className="h-7" />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
 
       <ActivityTimeline className="mt-6" />
     </div>

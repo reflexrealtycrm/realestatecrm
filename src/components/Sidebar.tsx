@@ -33,19 +33,20 @@ export function Logo() {
   return <span className="text-[15px] font-semibold lowercase tracking-tight text-zinc-900">propdesk</span>;
 }
 
-const tabs = [
-  { label: "Overview", href: "/" },
-  { label: "Leads", href: "/leads" },
-];
+// "Leads" sits at the start of the overview stats row, so the sidebar only carries Overview.
+const tabs = [{ label: "Overview", href: "/" }];
 
 export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="sticky top-4 hidden h-[calc(100vh-2rem)] w-64 shrink-0 flex-col px-2 pt-2 lg:flex">
-      <Logo />
+    <aside className="sticky top-4 hidden h-[calc(100vh-2rem)] w-64 shrink-0 flex-col px-2 lg:flex">
+      {/* Same height as the date line above the greeting, so "Overview" lines up with "Good morning". */}
+      <div className="flex h-[18px] items-center">
+        <Logo />
+      </div>
 
-      <nav aria-label="Main menu" className="mt-8 flex items-baseline gap-4">
+      <nav aria-label="Main menu" className="mt-1 flex items-baseline gap-4">
         {tabs.map((tab) => {
           const active = pathname === tab.href;
           return (
@@ -53,7 +54,7 @@ export function Sidebar() {
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`text-[24px] tracking-[-0.03em] transition-colors ${
+              className={`text-[36px] leading-tight tracking-[-0.035em] transition-colors ${
                 active ? "text-zinc-900" : "text-zinc-400 hover:text-zinc-600"
               }`}
             >
