@@ -1,26 +1,31 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { LeadsProvider } from "@/components/LeadsProvider";
 import { Sidebar } from "@/components/Sidebar";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "PropDesk — Real Estate CRM",
-  description: "Leads, site visits and bookings for real estate sales teams.",
+  title: "Reflex Realty — PropDesk CRM (Erino Workspace)",
+  description:
+    "AI-first real estate sales execution CRM with pipeline Kanban, drag-drop stage reasoning, lead notes, and enquiry management.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full bg-[#e8e8ea] text-slate-900">
-        <div className="mx-auto flex max-w-[1600px] gap-4 p-4">
-          <Sidebar />
-          <main className="min-w-0 flex-1 space-y-4">{children}</main>
-        </div>
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full bg-[#f6f7f9] font-sans text-zinc-900">
+        <LeadsProvider>
+          <div className="flex min-h-screen">
+            <Suspense
+              fallback={
+                <aside className="hidden w-[224px] shrink-0 border-r border-[#e5e7eb] bg-[#f8f9fb] lg:block" />
+              }
+            >
+              <Sidebar />
+            </Suspense>
+            <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+          </div>
+        </LeadsProvider>
       </body>
     </html>
   );

@@ -1,49 +1,135 @@
-import { Bell, CircleHelp, Search } from "lucide-react";
+"use client";
+
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { Bell, Search, Settings } from "lucide-react";
 import { MobileNav } from "./MobileNav";
+import { useLeadsStore } from "./LeadsProvider";
 
-export function Topbar({ title }: { title: string }) {
+export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: string }) {
+  const { leads, overdueLeadsCount, currentUser } = useLeadsStore();
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const overdueLeads = leads
+    .filter((l) => l.recordStatus === "Open" && l.followUpState === "Overdue")
+    .slice(0, 5);
+
   return (
-    <header className="rounded-2xl border border-slate-200/70 bg-white px-5 py-3">
-      <MobileNav className="mb-3 lg:hidden" />
+    <header className="sticky top-0 z-20 border-b border-[#e5e7eb] bg-white px-4 py-2.5 lg:px-6">
+      <Suspense fallback={null}>
+        <MobileNav className="mb-2.5 border-b border-zinc-100 pb-2.5 lg:hidden" />
+      </Suspense>
 
-      <div className="flex items-center gap-4">
-        <h1 className="hidden text-lg font-semibold text-slate-900 sm:block">{title}</h1>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {breadcrumb && (
+            <span className="text-[12px] text-zinc-400">{breadcrumb}</span>
+          )}
+          {title && (
+            <h1 className="truncate text-[14px] font-semibold text-zinc-900">
+              {title}
+            </h1>
+          )}
+        </div>
 
-        {/* Plain GET form: searching takes you to the leads page with ?q= */}
-        <form action="/leads" role="search" className="relative flex-1 sm:max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
-          <input
-            type="search"
-            name="q"
-            placeholder="Search leads, projects or clients..."
-            aria-label="Search leads"
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
-        </form>
+        <div className="ml-auto flex items-center gap-2.5">
+          <form action="/leads" role="search" className="relative w-48 sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400"
+              aria-hidden
+            />
+            <input
+              type="search"
+              name="q"
+              placeholder="Search leads, phone, projects..."
+              aria-label="Global search"
+              className="w-full rounded-md border border-[#e5e7eb] bg-[#f8f9fb] py-1.5 pl-8 pr-3 text-[12.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-[#6d28d9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6d28d9]/15"
+            />
+          </form>
 
-        <div className="ml-auto flex items-center gap-2">
-          <IconButton label="Help (coming soon)"><CircleHelp className="size-[18px]" /></IconButton>
-          <IconButton label="Notifications (coming soon)"><Bell className="size-[18px]" /></IconButton>
-          <span
-            className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-xs font-semibold text-white"
-            aria-label="Admin profile"
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setNotifOpen((v) => !v)}
+              aria-label="Notifications"
+              className="relative grid size-8 place-items-center rounded-md border border-[#e5e7eb] bg-white text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
+            >
+              <Bell className="size-4" strokeWidth={1.75} />
+              {overdueLeadsCount > 0 && (
+                <span className="absolute -right-1 -top-1 grid min-w-[16px] place-items-center rounded-full bg-[#ef4444] px-1 text-[9px] font-bold leading-4 text-white">
+                  {overdueLeadsCount}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-80 rounded-lg border border-[#e5e7eb] bg-white p-3 shadow-lg">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-zinc-900">
+                    Overdue Follow-ups ({overdueLeadsCount})
+                  </span>
+                  <Link
+                    href="/leads?filter=overdue"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[11px] font-medium text-[#6d28d9] hover:underline"
+                  >
+                    View all
+                  </Link>
+                </div>
+                <ul className="space-y-1.5">
+                  {overdueLeads.map((lead) => (
+                    <li key={lead.id}>
+                      <Link
+                        href={`/leads?leadId=${encodeURIComponent(lead.id)}`}
+                        onClick={() => setNotifOpen(false)}
+                        className="flex items-center justify-between rounded-md px-2 py-1.5 text-xs hover:bg-zinc-50"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-zinc-900">
+                            {lead.name}
+                          </p>
+                          <p className="truncate text-[11px] text-zinc-500">
+                            {lead.stage} · {lead.projectsInterestedIn}
+                          </p>
+                        </div>
+                        <span className="ml-2 shrink-0 text-[10px] font-medium text-rose-600">
+                          {lead.followUpLabel}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                  {overdueLeads.length === 0 && (
+                    <li className="py-3 text-center text-xs text-zinc-400">
+                      All follow-ups are on track.
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <Link
+            href="/settings/integrations"
+            title="Settings & Integrations"
+            aria-label="Settings and Integrations"
+            className="grid size-8 place-items-center rounded-md border border-[#e5e7eb] bg-white text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
           >
-            AD
-          </span>
+            <Settings className="size-4" strokeWidth={1.75} />
+          </Link>
+
+          <div
+            className="flex items-center gap-2 rounded-full border border-[#e5e7eb] bg-[#f8f9fb] py-0.5 pl-0.5 pr-2.5"
+            title={currentUser}
+          >
+            <span className="grid size-7 place-items-center rounded-full bg-[#6d28d9] text-[11px] font-semibold text-white">
+              AV
+            </span>
+            <span className="hidden text-[12px] font-medium text-zinc-700 sm:inline">
+              {currentUser}
+            </span>
+          </div>
         </div>
       </div>
     </header>
-  );
-}
-
-function IconButton({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <span
-      title={label}
-      aria-label={label}
-      className="grid size-9 place-items-center rounded-full border border-slate-200 text-slate-500"
-    >
-      {children}
-    </span>
   );
 }

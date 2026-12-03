@@ -1,18 +1,23 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { LeadsView } from "./LeadsView";
 import { Topbar } from "@/components/Topbar";
+import { LeadsView } from "./LeadsView";
 
-export const metadata: Metadata = { title: "Leads — PropDesk" };
+export const metadata: Metadata = {
+  title: "Leads Pipeline — Reflex Realty (PropDesk)",
+};
 
 export default function LeadsPage() {
   return (
-    <>
-      <Topbar title="Leads" />
-      {/* LeadsView reads ?q= from the URL, which is only known at request time */}
-      <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-white" />}>
+    <div className="flex min-h-screen flex-col">
+      <Topbar title="Leads" breadcrumb="Pipelines /" />
+      <Suspense
+        fallback={
+          <div className="m-6 h-96 animate-pulse rounded-lg border border-[#e5e7eb] bg-white" />
+        }
+      >
         <LeadsView />
       </Suspense>
-    </>
+    </div>
   );
 }

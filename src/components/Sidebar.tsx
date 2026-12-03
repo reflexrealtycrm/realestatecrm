@@ -1,112 +1,179 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CalendarCheck,
-  CheckCircle2,
-  FolderOpen,
-  Handshake,
+  Activity,
+  BarChart3,
+  Building2,
+  CheckSquare,
+  ChevronsLeft,
+  ChevronsRight,
+  FileSpreadsheet,
+  GitBranch,
+  Inbox,
+  LayoutDashboard,
   PhoneCall,
-  Sparkles,
-  UserPlus,
-  XCircle,
+  Plug,
+  StickyNote,
   type LucideIcon,
 } from "lucide-react";
-import { LEAD_STATUSES, leads, type LeadStatus } from "@/lib/data";
+import { useLeadsStore } from "./LeadsProvider";
 
-const statusIcons: Record<LeadStatus, LucideIcon> = {
-  New: UserPlus,
-  Contacted: PhoneCall,
-  "Site Visit": CalendarCheck,
-  Negotiation: Handshake,
-  Booked: CheckCircle2,
-  Lost: XCircle,
+type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  badge?: number;
 };
 
-const statusCounts = LEAD_STATUSES.map((status) => ({
-  status,
-  count: leads.filter((l) => l.status === status).length,
-}));
+type NavSection = {
+  title: string;
+  items: NavItem[];
+};
 
-export function Logo() {
-  return <span className="text-[15px] font-semibold lowercase tracking-tight text-zinc-900">propdesk</span>;
+export function Logo({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#6d28d9] text-[14px] font-bold text-white shadow-xs">
+        e
+      </span>
+      {!compact && (
+        <div className="min-w-0 leading-tight">
+          <span className="block truncate text-[14px] font-semibold tracking-tight text-zinc-900">
+            Reflex Realty
+          </span>
+          <span className="block truncate text-[10px] text-zinc-400">
+            PropDesk · Erino UI
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
-
-// "Leads" sits at the start of the overview stats row, so the sidebar only carries Overview.
-const tabs = [{ label: "Overview", href: "/" }];
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const { openTasksCount } = useLeadsStore();
+
+  const sections: NavSection[] = [
+    {
+      title: "Overview",
+      items: [
+        { label: "Dashboard", href: "/", icon: LayoutDashboard },
+        { label: "Reports", href: "/reports", icon: BarChart3 },
+        { label: "Activities", href: "/activities", icon: Activity },
+        { label: "Notes", href: "/notes", icon: StickyNote },
+        { label: "Tasks", href: "/tasks", icon: CheckSquare, badge: openTasksCount },
+        { label: "Inbox", href: "/inbox", icon: Inbox },
+        { label: "Calls", href: "/calls", icon: PhoneCall },
+        { label: "Invoices", href: "/invoices", icon: FileSpreadsheet },
+      ],
+    },
+    {
+      title: "Pipelines",
+      items: [{ label: "Leads", href: "/leads", icon: GitBranch }],
+    },
+    {
+      title: "Applications",
+      items: [
+        { label: "Projects", href: "/projects", icon: Building2 },
+        { label: "Integrations", href: "/settings/integrations", icon: Plug },
+      ],
+    },
+  ];
+
+  const isActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   return (
-    <aside className="sticky top-4 hidden h-[calc(100vh-2rem)] w-64 shrink-0 flex-col px-2 lg:flex">
-      {/* Same height as the date line above the greeting, so "Overview" lines up with "Good morning". */}
-      <div className="flex h-[18px] items-center">
-        <Logo />
+    <aside
+      className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[#e5e7eb] bg-[#f8f9fb] transition-all duration-200 lg:flex ${
+        collapsed ? "w-[68px]" : "w-[220px]"
+      }`}
+    >
+      <div className="flex h-13 items-center justify-between border-b border-[#e5e7eb] px-3.5">
+        <Link href="/" className="min-w-0">
+          <Logo compact={collapsed} />
+        </Link>
       </div>
 
-      <nav aria-label="Main menu" className="mt-1 flex items-baseline gap-4">
-        {tabs.map((tab) => {
-          const active = pathname === tab.href;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              aria-current={active ? "page" : undefined}
-              className={`text-[36px] leading-tight tracking-[-0.035em] transition-colors ${
-                active ? "text-zinc-900" : "text-zinc-400 hover:text-zinc-600"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
+      <nav
+        aria-label="Workspace navigation"
+        className="erino-scroll flex-1 space-y-4 overflow-y-auto px-2 py-3"
+      >
+        {sections.map((section) => (
+          <div key={section.title}>
+            {!collapsed && (
+              <p className="mb-1 px-2.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                {section.title}
+              </p>
+            )}
+            <ul className="space-y-0.5">
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.href);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      title={collapsed ? item.label : undefined}
+                      aria-current={active ? "page" : undefined}
+                      className={`group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                        active
+                          ? "bg-[#ede9fe]/80 text-[#5b21b6]"
+                          : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
+                      } ${collapsed ? "justify-center px-0" : ""}`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden
+                          className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r-full bg-[#6d28d9]"
+                        />
+                      )}
+                      <Icon
+                        className={`size-4 shrink-0 ${
+                          active ? "text-[#6d28d9]" : "text-zinc-500 group-hover:text-zinc-800"
+                        }`}
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
+                      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                      {!collapsed && item.badge !== undefined && item.badge > 0 && (
+                        <span className="rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <ul className="mt-6 space-y-2" aria-label="Leads by status">
-        <li>
-          <Link
-            href="/leads"
-            className={`flex items-center gap-2.5 rounded-full px-4 py-2.5 text-[13px] transition-colors ${
-              pathname === "/leads"
-                ? "bg-white text-zinc-900 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]"
-                : "bg-white/70 text-zinc-700 hover:bg-white"
-            }`}
-          >
-            <FolderOpen className="size-4" strokeWidth={1.5} aria-hidden />
-            <span className="flex-1">All leads</span>
-            <span className="text-[11px] text-zinc-400">{leads.length}</span>
-          </Link>
-        </li>
-        {statusCounts.map(({ status, count }) => {
-          const Icon = statusIcons[status];
-          return (
-            <li key={status}>
-              <Link
-                href={`/leads?status=${encodeURIComponent(status)}`}
-                className="flex items-center gap-2.5 rounded-2xl bg-[#f1f1f3] px-4 py-3 text-[13px] text-zinc-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-colors hover:bg-white"
-              >
-                <Icon className="size-4 text-zinc-500" strokeWidth={1.5} aria-hidden />
-                <span className="flex-1">{status}</span>
-                <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-zinc-500">{count} leads</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="mt-auto mb-2 rounded-[22px] bg-[#f1f1f3] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
-        <span className="inline-block rounded-full bg-[#d9f536] px-2.5 py-0.5 text-[10px] font-medium text-zinc-900">
-          Coming soon
-        </span>
-        <p className="mt-3 flex items-center gap-1.5 text-[13px] text-zinc-900">
-          <Sparkles className="size-3.5" strokeWidth={1.5} aria-hidden />
-          PropDesk AI
-        </p>
-        <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-          Lead scoring and smart follow-up suggestions for your team.
-        </p>
+      <div className="border-t border-[#e5e7eb] p-2">
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[12px] font-medium text-zinc-600 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 ${
+            collapsed ? "justify-center px-0" : ""
+          }`}
+        >
+          {collapsed ? (
+            <ChevronsRight className="size-4" aria-hidden />
+          ) : (
+            <>
+              <ChevronsLeft className="size-4" aria-hidden />
+              <span>Collapse Menu</span>
+            </>
+          )}
+        </button>
       </div>
     </aside>
   );
