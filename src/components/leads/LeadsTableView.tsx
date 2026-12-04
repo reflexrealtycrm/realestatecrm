@@ -9,8 +9,9 @@ import {
   StickyNote,
   X,
 } from "lucide-react";
-import { LEAD_STAGES, OWNERS, type Lead, type LeadStage } from "@/lib/data";
+import { LEAD_STAGES, type Lead, type LeadStage } from "@/lib/data";
 import { formatDateTime, getInitials } from "@/lib/format";
+import { useLeadsStore } from "../LeadsProvider";
 import { StageBadge } from "../StatusBadge";
 
 type Props = {
@@ -32,6 +33,7 @@ export function LeadsTableView({
   onBulkMoveStage,
   onBulkUpdateOwner,
 }: Props) {
+  const { owners } = useLeadsStore();
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [editingPhoneId, setEditingPhoneId] = useState<string | null>(null);
   const [phoneDraft, setPhoneDraft] = useState("");
@@ -159,7 +161,7 @@ export function LeadsTableView({
             <option value="" disabled>
               Reassign Owner...
             </option>
-            {OWNERS.map((o) => (
+            {owners.map((o) => (
               <option key={o} value={o}>
                 {o}
               </option>

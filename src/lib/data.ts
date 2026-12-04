@@ -1286,7 +1286,7 @@ export const initialIntegrations: IntegrationItem[] = [
     id: "cans-cloud",
     name: "CANS Cloud",
     category: "Cloud Telephony",
-    description: "Place click-to-call from Erino and sync CANS call logs, status, and recordings onto the right lead.",
+    description: "Place click-to-call from PropDesk and sync CANS call logs, status, and recordings onto the right lead.",
     badgeColor: "bg-zinc-900 text-white",
     shortCode: "CC",
     installed: false,

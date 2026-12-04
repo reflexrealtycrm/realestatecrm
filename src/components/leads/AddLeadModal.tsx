@@ -1,20 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import {
   BUDGET_RANGES,
   BUYING_TIMELINES,
   LEAD_SOURCES,
   LEAD_STAGES,
-  OWNERS,
   PROJECTS,
   type BudgetRange,
   type BuyingTimeline,
   type LeadSource,
   type LeadStage,
 } from "@/lib/data";
-import type { NewLeadInput } from "../LeadsProvider";
+import { useLeadsStore, type NewLeadInput } from "../LeadsProvider";
 
 type Props = {
   onCreate: (input: NewLeadInput) => void;
@@ -22,13 +21,14 @@ type Props = {
 };
 
 export function AddLeadModal({ onCreate, onClose }: Props) {
+  const { currentUser, isDemo, owners } = useLeadsStore();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("Mumbai");
   const [source, setSource] = useState<LeadSource>("Google Ads");
   const [stage, setStage] = useState<LeadStage>("New Lead");
-  const [owner, setOwner] = useState<string>(OWNERS[0]);
+  const [owner, setOwner] = useState(isDemo ? owners[0] : currentUser);
   const [projectsInterestedIn, setProjectsInterestedIn] = useState<string>(PROJECTS[0]);
   const [budgetRange, setBudgetRange] = useState<BudgetRange>("50L-1CR");
   const [buyingTimeline, setBuyingTimeline] = useState<BuyingTimeline>("Within this month");
@@ -38,6 +38,15 @@ export function AddLeadModal({ onCreate, onClose }: Props) {
   const [initialNote, setInitialNote] = useState("");
   const [extraInfo, setExtraInfo] = useState<{ label: string; value: string }[]>([]);
   const [error, setError] = useState("");
+
+  useLayoutEffect(() => {
+    const rootStyle = document.documentElement.style;
+    const previousOverflow = rootStyle.overflow;
+    rootStyle.overflow = "hidden";
+    return () => {
+      rootStyle.overflow = previousOverflow;
+    };
+  }, []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -72,7 +81,7 @@ export function AddLeadModal({ onCreate, onClose }: Props) {
       aria-modal="true"
       aria-labelledby="add-lead-title"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#e5e7eb] bg-white shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border border-[#e5e7eb] bg-white shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#e5e7eb] bg-white px-5 py-3.5">
           <div>
             <h2 id="add-lead-title" className="text-[15px] font-semibold text-zinc-900">
@@ -156,7 +165,7 @@ export function AddLeadModal({ onCreate, onClose }: Props) {
                 onChange={(e) => setOwner(e.target.value)}
                 className={inputCls}
               >
-                {OWNERS.map((o) => (
+                {owners.map((o) => (
                   <option key={o} value={o}>
                     {o}
                   </option>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Mail, MessageCircle, Search, Send } from "lucide-react";
+import { useCrmCollection } from "@/components/crm-storage";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { StageBadge } from "@/components/StatusBadge";
 import { Topbar } from "@/components/Topbar";
@@ -56,7 +57,7 @@ const SEED_MESSAGES: ThreadMsg[] = [
 
 export default function InboxPage() {
   const { leads, addActivity, currentUser } = useLeadsStore();
-  const [messages, setMessages] = useState<ThreadMsg[]>(SEED_MESSAGES);
+  const [messages, setMessages] = useCrmCollection<ThreadMsg>("messages", SEED_MESSAGES);
   const [selectedLeadId, setSelectedLeadId] = useState("ER-1098");
   const [channel, setChannel] = useState<Channel>("WhatsApp");
   const [search, setSearch] = useState("");

@@ -37,7 +37,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#6d28d9] text-[14px] font-bold text-white shadow-xs">
-        e
+        R
       </span>
       {!compact && (
         <div className="min-w-0 leading-tight">
@@ -45,7 +45,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
             Reflex Realty
           </span>
           <span className="block truncate text-[10px] text-zinc-400">
-            PropDesk · Erino UI
+            PropDesk
           </span>
         </div>
       )}

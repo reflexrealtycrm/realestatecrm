@@ -33,7 +33,6 @@ import {
   LEAD_RECORD_STATUSES,
   LEAD_SOURCES,
   LEAD_STAGES,
-  OWNERS,
   PROJECTS,
   STAGE_META,
   type ActivityKind,
@@ -71,6 +70,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
     deleteExtraInfo,
     deleteLead,
     currentUser,
+    owners,
   } = useLeadsStore();
 
   const [tab, setTab] = useState<DetailTab>("Details");
@@ -764,7 +764,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#5b21b6]">
                   <Sparkles className="size-4" />
-                  Erino AI Deal Intelligence
+                  AI Deal Intelligence
                 </div>
                 <span className="rounded-full bg-[#6d28d9] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                   {intentScore}% Intent
@@ -835,7 +835,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                   <SelectDetailRow
                     label="Owner"
                     value={lead.owner}
-                    options={OWNERS}
+                    options={owners}
                     onChange={(val) =>
                       updateLeadFields(lead.id, { owner: val })
                     }

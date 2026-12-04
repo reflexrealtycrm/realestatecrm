@@ -1,10 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Building2,
-  ChevronLeft,
-  ChevronRight,
   GripVertical,
   Layers,
   Mail,
@@ -25,6 +23,7 @@ type Props = {
 
 type DragSession = {
   lead: Lead;
+  pointerId: number;
   startX: number;
   startY: number;
   clientX: number;
@@ -66,11 +65,8 @@ export function LeadKanbanBoard({
   const [drag, setDrag] = useState<DragSession | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
 
-  const [scrollPos, setScrollPos] = useState(0);
-  const [maxScroll, setMaxScroll] = useState(0);
-
   const dragRef = useRef<DragSession | null>(null);
-  const dropRef = useRef<DropTarget | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
 
   const grouped = LEAD_STAGES.reduce<Record<LeadStage, Lead[]>>(
     (acc, stage) => {
@@ -93,46 +89,6 @@ export function LeadKanbanBoard({
       onRequestStageMove,
     };
   }, [onSelectLead, onReorderLead, onRequestStageMove]);
-
-  const syncScrollMetrics = useCallback(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    const max = Math.max(0, el.scrollWidth - el.clientWidth);
-    setMaxScroll(max);
-    setScrollPos(Math.min(el.scrollLeft, max));
-  }, []);
-
-  useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    const raf = requestAnimationFrame(syncScrollMetrics);
-    const observer = new ResizeObserver(syncScrollMetrics);
-    observer.observe(el);
-    return () => {
-      cancelAnimationFrame(raf);
-      observer.disconnect();
-    };
-  }, [syncScrollMetrics, leads.length]);
-
-  function handleSlideChange(val: number) {
-    const el = boardRef.current;
-    if (!el) return;
-    el.scrollLeft = val;
-    setScrollPos(val);
-  }
-
-  function stepScroll(delta: number) {
-    const el = boardRef.current;
-    if (!el) return;
-    el.scrollBy({ left: delta, behavior: "smooth" });
-  }
-
-  function jumpToStage(stageIndex: number) {
-    const el = boardRef.current;
-    if (!el) return;
-    const colWidth = 284;
-    el.scrollTo({ left: stageIndex * colWidth, behavior: "smooth" });
-  }
 
   function computeDropTarget(
     clientX: number,
@@ -187,61 +143,85 @@ export function LeadKanbanBoard({
   useEffect(() => {
     if (!isDragSessionOpen) return;
 
-    let rafId = 0;
+    let frameId: number | null = null;
+    let previousFrameTime: number | null = null;
 
-    function autoScroll(clientX: number) {
+    function requestDragFrame() {
+      if (frameId === null) frameId = requestAnimationFrame(updateDrag);
+    }
+
+    function updateDrag(time: number) {
+      frameId = null;
+      const current = dragRef.current;
       const board = boardRef.current;
-      if (!board) return;
+      if (!current?.active || !board) return;
+
+      const { clientX, clientY, offsetX, offsetY } = current;
       const rect = board.getBoundingClientRect();
-      const edge = 70;
-      if (clientX < rect.left + edge) {
-        board.scrollLeft -= 12;
-      } else if (clientX > rect.right - edge) {
-        board.scrollLeft += 12;
+      const edge = Math.min(90, rect.width / 2);
+      const leftPressure = Math.max(0, (rect.left + edge - clientX) / edge);
+      const rightPressure = Math.max(0, (clientX - rect.right + edge) / edge);
+      const pressure = Math.min(1, rightPressure) - Math.min(1, leftPressure);
+      const elapsed = previousFrameTime === null
+        ? 1000 / 60
+        : Math.min(time - previousFrameTime, 32);
+      previousFrameTime = time;
+
+      const scrollLeft = board.scrollLeft;
+      const maxScroll = board.scrollWidth - board.clientWidth;
+      const canScroll = pressure < 0 ? scrollLeft > 0 : scrollLeft < maxScroll;
+      if (pressure !== 0 && canScroll && clientY >= rect.top && clientY <= rect.bottom) {
+        const distance = Math.sign(pressure) * (120 + 900 * pressure ** 2) * elapsed / 1000;
+        board.scrollLeft = scrollLeft + distance;
+        requestDragFrame();
+      } else {
+        previousFrameTime = null;
       }
+
+      const preview = previewRef.current;
+      if (preview) {
+        preview.style.transform = `translate3d(${clientX - offsetX}px, ${clientY - offsetY}px, 0) rotate(1.5deg)`;
+      }
+
+      const target = computeDropTarget(clientX, clientY, current.lead.id);
+      setDropTarget((previous) =>
+        previous?.stage === target?.stage && previous?.index === target?.index
+          ? previous
+          : target,
+      );
     }
 
     function onPointerMove(e: PointerEvent) {
       const current = dragRef.current;
-      if (!current) return;
+      if (!current || e.pointerId !== current.pointerId) return;
 
-      const dx = e.clientX - current.startX;
-      const dy = e.clientY - current.startY;
-      const isNowActive = current.active || Math.hypot(dx, dy) > 6;
-
-      const nextSession: DragSession = {
-        ...current,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        active: isNowActive,
-      };
-      dragRef.current = nextSession;
-      setDrag(nextSession);
-
-      if (isNowActive) {
-        const nextDrop = computeDropTarget(
-          e.clientX,
-          e.clientY,
-          current.lead.id,
-        );
-        dropRef.current = nextDrop;
-        setDropTarget(nextDrop);
-        cancelAnimationFrame(rafId);
-        rafId = requestAnimationFrame(() => autoScroll(e.clientX));
+      current.clientX = e.clientX;
+      current.clientY = e.clientY;
+      if (!current.active) {
+        if (Math.hypot(e.clientX - current.startX, e.clientY - current.startY) <= 6) return;
+        current.active = true;
+        setDrag({ ...current });
       }
+      requestDragFrame();
     }
 
-    function onPointerUp() {
-      cancelAnimationFrame(rafId);
-      const current = dragRef.current;
-      const target = dropRef.current;
-
+    function finishDrag() {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = null;
       dragRef.current = null;
-      dropRef.current = null;
       setDrag(null);
       setDropTarget(null);
+    }
 
-      if (!current) return;
+    function onPointerUp(e: PointerEvent) {
+      const current = dragRef.current;
+      if (!current || e.pointerId !== current.pointerId) return;
+
+      const target = current.active
+        ? computeDropTarget(e.clientX, e.clientY, current.lead.id)
+        : null;
+      finishDrag();
+
       if (!current.active) {
         callbacksRef.current.onSelectLead(current.lead);
         return;
@@ -263,22 +243,27 @@ export function LeadKanbanBoard({
       }
     }
 
+    function onPointerCancel(e: PointerEvent) {
+      if (e.pointerId === dragRef.current?.pointerId) finishDrag();
+    }
+
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
     return () => {
-      cancelAnimationFrame(rafId);
+      if (frameId !== null) cancelAnimationFrame(frameId);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
     };
   }, [isDragSessionOpen]);
 
   function handleCardPointerDown(e: React.PointerEvent<HTMLElement>, lead: Lead) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || dragRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const session: DragSession = {
       lead,
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       clientX: e.clientX,
@@ -289,89 +274,16 @@ export function LeadKanbanBoard({
       active: false,
     };
     dragRef.current = session;
-    setDrag(session);
+    setDrag({ ...session });
   }
 
   const isActivelyDragging = Boolean(drag?.active);
 
   return (
     <div className="flex h-full flex-col gap-2">
-      {/* Horizontal Slide Bar for Left <-> Right Navigation in Leads Panel */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2">
-        <button
-          type="button"
-          onClick={() => stepScroll(-300)}
-          disabled={scrollPos <= 0}
-          aria-label="Slide left"
-          title="Slide left"
-          className="inline-flex items-center gap-0.5 rounded border border-[#e5e7eb] bg-[#f8f9fb] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-[#ede9fe] hover:text-[#5b21b6] disabled:opacity-40"
-        >
-          <ChevronLeft className="size-3.5" />
-          <span className="hidden sm:inline">Left</span>
-        </button>
-
-        <div className="flex min-w-[140px] flex-1 items-center gap-2">
-          <input
-            type="range"
-            aria-label="Slide leads pipeline left and right"
-            min={0}
-            max={Math.max(1, maxScroll)}
-            value={Math.min(scrollPos, Math.max(1, maxScroll))}
-            disabled={maxScroll <= 0}
-            onChange={(e) => handleSlideChange(Number(e.target.value))}
-            className="h-2 w-full cursor-pointer appearance-none rounded-full bg-zinc-200 accent-[#6d28d9] disabled:opacity-40"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => stepScroll(300)}
-          disabled={maxScroll <= 0 || scrollPos >= maxScroll - 2}
-          aria-label="Slide right"
-          title="Slide right"
-          className="inline-flex items-center gap-0.5 rounded border border-[#e5e7eb] bg-[#f8f9fb] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-[#ede9fe] hover:text-[#5b21b6] disabled:opacity-40"
-        >
-          <span className="hidden sm:inline">Right</span>
-          <ChevronRight className="size-3.5" />
-        </button>
-
-        {/* Quick stage jump pills */}
-        <div className="hidden items-center gap-1 border-l border-[#e5e7eb] pl-2 xl:flex">
-          <button
-            type="button"
-            onClick={() => jumpToStage(0)}
-            className="rounded px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-          >
-            Start
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToStage(3)}
-            className="rounded px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-          >
-            Qualified
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToStage(4)}
-            className="rounded px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-          >
-            Site Visit
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToStage(7)}
-            className="rounded px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-          >
-            Booked / Lost
-          </button>
-        </div>
-      </div>
-
       {/* Kanban Columns */}
       <div
         ref={boardRef}
-        onScroll={syncScrollMetrics}
         className={`erino-scroll flex min-h-[540px] flex-1 gap-3 overflow-x-auto pb-3 ${
           isActivelyDragging ? "select-none" : ""
         }`}
@@ -459,16 +371,18 @@ export function LeadKanbanBoard({
         {/* Smooth Floating Card Preview while Dragging */}
         {drag?.active && (
           <div
+            ref={previewRef}
             aria-hidden
             style={{
               position: "fixed",
-              left: drag.clientX - drag.offsetX,
-              top: drag.clientY - drag.offsetY,
+              left: 0,
+              top: 0,
+              transform: `translate3d(${drag.clientX - drag.offsetX}px, ${drag.clientY - drag.offsetY}px, 0) rotate(1.5deg)`,
               width: drag.width,
               zIndex: 70,
               pointerEvents: "none",
             }}
-            className="rotate-[1.5deg] shadow-2xl"
+            className="shadow-2xl will-change-transform"
           >
             <LeadCard lead={drag.lead} isSelected={false} isFloating />
           </div>
