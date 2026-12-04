@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 
-type CollectionName = "leads" | "integrations" | "calls" | "messages" | "invoices";
+type CollectionName = "leads" | "integrations" | "calls" | "messages" | "invoices" | "properties";
 type Entry = { id: string };
 type Snapshot = { records: Entry[]; revision: number };
 
@@ -25,7 +25,7 @@ function notify() {
 }
 
 export async function connectCrm() {
-  const names = ["leads", "integrations", "calls", "messages", "invoices"] as const;
+  const names = ["leads", "integrations", "calls", "messages", "invoices", "properties"] as const;
   const responses = await Promise.all(names.map((name) =>
     fetch(`/api/crm/${name}`, { cache: "no-store" }),
   ));

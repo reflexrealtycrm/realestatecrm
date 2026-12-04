@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { getServerServices } from "@/server/auth.mjs";
 
-const collections = new Set(["leads", "integrations", "calls", "messages", "invoices"]);
+const collections = new Set(["leads", "integrations", "calls", "messages", "invoices", "properties"]);
 
 async function authorize(request: Request, context: RouteContext<"/api/crm/[collection]">) {
   const { collection } = await context.params;

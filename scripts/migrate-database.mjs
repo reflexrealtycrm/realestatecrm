@@ -15,13 +15,17 @@ try {
     await client.query(`
       CREATE SCHEMA IF NOT EXISTS propdesk;
       CREATE TABLE IF NOT EXISTS propdesk.collections (
-        name text PRIMARY KEY CHECK (name IN ('leads', 'integrations', 'calls', 'messages', 'invoices')),
+        name text PRIMARY KEY,
         revision integer NOT NULL DEFAULT 0 CHECK (revision >= 0),
         records jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(records) = 'array'),
         updated_at timestamptz NOT NULL DEFAULT now()
       );
+      -- Recreate the allowed-names check so databases set up earlier accept new collections.
+      ALTER TABLE propdesk.collections DROP CONSTRAINT IF EXISTS collections_name_check;
+      ALTER TABLE propdesk.collections ADD CONSTRAINT collections_name_check
+        CHECK (name IN ('leads', 'integrations', 'calls', 'messages', 'invoices', 'properties'));
       INSERT INTO propdesk.collections (name)
-      VALUES ('leads'), ('integrations'), ('calls'), ('messages'), ('invoices')
+      VALUES ('leads'), ('integrations'), ('calls'), ('messages'), ('invoices'), ('properties')
       ON CONFLICT (name) DO NOTHING;
     `);
     await client.query("COMMIT");

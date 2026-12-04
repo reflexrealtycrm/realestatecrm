@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LinkedProperties } from "@/components/properties/LinkedProperties";
 import {
   Activity,
   ArrowRight,
@@ -374,6 +375,8 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
             onCancel={() => setEditingField(null)}
           />
         </dl>
+
+        <LinkedProperties leadId={lead.id} />
 
         {/* Action Buttons Bar matching Image 1 & 7 */}
         <div className="mt-3.5 flex flex-wrap items-center gap-2">

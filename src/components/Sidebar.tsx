@@ -12,6 +12,7 @@ import {
   ChevronsRight,
   FileSpreadsheet,
   GitBranch,
+  House,
   Inbox,
   LayoutDashboard,
   PhoneCall,
@@ -79,6 +80,7 @@ export function Sidebar() {
     {
       title: "Applications",
       items: [
+        { label: "Properties", href: "/properties", icon: House },
         { label: "Projects", href: "/projects", icon: Building2 },
         { label: "Integrations", href: "/settings/integrations", icon: Plug },
       ],
