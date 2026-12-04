@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { FileSpreadsheet, Plus } from "lucide-react";
+import { useCrmCollection } from "@/components/crm-storage";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { Topbar } from "@/components/Topbar";
 import { formatDate, formatINR } from "@/lib/format";
@@ -63,7 +64,7 @@ const SEED_INVOICES: InvoiceItem[] = [
 
 export default function InvoicesPage() {
   const { leads } = useLeadsStore();
-  const [invoices, setInvoices] = useState<InvoiceItem[]>(SEED_INVOICES);
+  const [invoices, setInvoices] = useCrmCollection<InvoiceItem>("invoices", SEED_INVOICES);
   const [leadId, setLeadId] = useState(leads[0]?.id ?? "");
   const [unit, setUnit] = useState("Tower A · 904");
   const [description, setDescription] = useState("Booking Token Amount");

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { PhoneCall, PhoneIncoming, PhoneMissed, PhoneOutgoing, Plus } from "lucide-react";
+import { useCrmCollection } from "@/components/crm-storage";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { StageBadge } from "@/components/StatusBadge";
 import { Topbar } from "@/components/Topbar";
@@ -71,7 +72,7 @@ const SEED_CALLS: LocalCallLog[] = [
 
 export default function CallsPage() {
   const { leads, addActivity, addNote, currentUser } = useLeadsStore();
-  const [calls, setCalls] = useState<LocalCallLog[]>(SEED_CALLS);
+  const [calls, setCalls] = useCrmCollection<LocalCallLog>("calls", SEED_CALLS);
   const [selectedLeadId, setSelectedLeadId] = useState(leads[0]?.id ?? "");
   const [outcome, setOutcome] = useState<CallOutcome>("Connected");
   const [duration, setDuration] = useState("2m 15s");

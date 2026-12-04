@@ -10,6 +10,7 @@ import {
 import {
   initialIntegrations,
   initialLeads,
+  OWNERS,
   type ActivityKind,
   type IntegrationItem,
   type Lead,
@@ -22,9 +23,13 @@ import {
   type NoteCategory,
 } from "@/lib/data";
 
+import { getCrmRecords, getStaffName, getStaffNames, subscribeCrm, updateCrmRecords } from "./crm-storage";
+
 const LEADS_STORAGE_KEY = "propdesk_erino_leads_v1";
 const INTEGRATIONS_STORAGE_KEY = "propdesk_erino_integrations_v1";
-const CURRENT_USER = "Akansha Verma";
+function currentUser() {
+  return getStaffName() || "Akansha Verma";
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -99,6 +104,8 @@ type LeadsContextValue = {
   leads: Lead[];
   integrations: IntegrationItem[];
   currentUser: string;
+  owners: string[];
+  isDemo: boolean;
   openTasksCount: number;
   overdueLeadsCount: number;
   moveLeadStage: (input: MoveStageInput) => void;
@@ -139,8 +146,10 @@ const storeListeners = new Set<() => void>();
 
 function subscribeStore(listener: () => void) {
   storeListeners.add(listener);
+  const unsubscribeCrm = subscribeCrm(listener);
   return () => {
     storeListeners.delete(listener);
+    unsubscribeCrm();
   };
 }
 
@@ -149,6 +158,8 @@ function emitStoreChange() {
 }
 
 function getLeadsSnapshot(): Lead[] {
+  const shared = getCrmRecords<Lead>("leads");
+  if (shared) return shared;
   if (cachedLeads !== null) return cachedLeads;
   try {
     const raw = localStorage.getItem(LEADS_STORAGE_KEY);
@@ -171,6 +182,8 @@ function getServerLeadsSnapshot(): Lead[] {
 }
 
 function getIntegrationsSnapshot(): IntegrationItem[] {
+  const shared = getCrmRecords<IntegrationItem>("integrations");
+  if (shared) return shared.length ? shared : initialIntegrations;
   if (cachedIntegrations !== null) return cachedIntegrations;
   try {
     const raw = localStorage.getItem(INTEGRATIONS_STORAGE_KEY);
@@ -193,6 +206,7 @@ function getServerIntegrationsSnapshot(): IntegrationItem[] {
 }
 
 function updateLeadsStore(updater: (prev: Lead[]) => Lead[]) {
+  if (updateCrmRecords("leads", updater)) return;
   const next = updater(getLeadsSnapshot());
   cachedLeads = next;
   try {
@@ -206,6 +220,7 @@ function updateLeadsStore(updater: (prev: Lead[]) => Lead[]) {
 function updateIntegrationsStore(
   updater: (prev: IntegrationItem[]) => IntegrationItem[],
 ) {
+  if (updateCrmRecords<IntegrationItem>("integrations", (items) => updater(items.length ? items : initialIntegrations))) return;
   const next = updater(getIntegrationsSnapshot());
   cachedIntegrations = next;
   try {
@@ -294,7 +309,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         if (cleanReason || cleanedExtra.length > 0) {
           newNotes.unshift({
             id: makeId("note"),
-            author: CURRENT_USER,
+            author: currentUser(),
             createdAt: ts,
             category: "Stage Move Reason",
             content:
@@ -314,7 +329,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
             id: existingIdx >= 0 ? newExtraInfo[existingIdx].id : makeId("ex"),
             label: item.label.trim(),
             value: item.value.trim(),
-            addedBy: CURRENT_USER,
+            addedBy: currentUser(),
             addedAt: ts,
           };
           if (existingIdx >= 0) newExtraInfo[existingIdx] = entry;
@@ -324,8 +339,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         const newActivity: LeadActivity = {
           id: makeId("act"),
           kind: "stage_change",
-          actor: CURRENT_USER,
-          title: `${CURRENT_USER} changed Stage`,
+          actor: currentUser(),
+          title: `${currentUser()} changed Stage`,
           fromValue: fromStage,
           toValue: toStage,
           description: cleanReason
@@ -383,7 +398,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
             notes: [
               {
                 id: makeId("note"),
-                author: CURRENT_USER,
+                author: currentUser(),
                 createdAt: ts,
                 category: "Stage Move Reason",
                 content: cleanReason,
@@ -395,8 +410,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
               {
                 id: makeId("act"),
                 kind: "stage_change",
-                actor: CURRENT_USER,
-                title: `${CURRENT_USER} changed Stage (bulk)`,
+                actor: currentUser(),
+                title: `${currentUser()} changed Stage (bulk)`,
                 fromValue: fromStage,
                 toValue: toStage,
                 description: `Reason: ${cleanReason}`,
@@ -425,8 +440,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
             {
               id: makeId("act"),
               kind: "owner_change",
-              actor: CURRENT_USER,
-              title: `${CURRENT_USER} changed Owner`,
+              actor: currentUser(),
+              title: `${currentUser()} changed Owner`,
               fromValue: lead.owner,
               toValue: owner,
               timestamp: ts,
@@ -452,7 +467,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           if (lead.id !== leadId) return lead;
           const note: LeadNote = {
             id: makeId("note"),
-            author: CURRENT_USER,
+            author: currentUser(),
             createdAt: ts,
             category,
             pinned,
@@ -469,7 +484,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
               id: idx >= 0 ? mergedExtra[idx].id : makeId("ex"),
               label: item.label.trim(),
               value: item.value.trim(),
-              addedBy: CURRENT_USER,
+              addedBy: currentUser(),
               addedAt: ts,
             };
             if (idx >= 0) mergedExtra[idx] = entry;
@@ -479,11 +494,11 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           const act: LeadActivity = {
             id: makeId("act"),
             kind: "note",
-            actor: CURRENT_USER,
+            actor: currentUser(),
             title:
               cleanedExtra.length > 0
-                ? `${CURRENT_USER} added a note with ${cleanedExtra.length} extra field(s)`
-                : `${CURRENT_USER} added a ${category.toLowerCase()} note`,
+                ? `${currentUser()} added a note with ${cleanedExtra.length} extra field(s)`
+                : `${currentUser()} added a ${category.toLowerCase()} note`,
             description: clean || cleanedExtra.map((e) => `${e.label}: ${e.value}`).join(" · "),
             timestamp: ts,
           };
@@ -558,14 +573,14 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           id: makeId("ex"),
           label: cleanLabel,
           value: cleanValue,
-          addedBy: CURRENT_USER,
+          addedBy: currentUser(),
           addedAt: ts,
         };
         const act: LeadActivity = {
           id: makeId("act"),
           kind: "field_change",
-          actor: CURRENT_USER,
-          title: `${CURRENT_USER} added extra info "${cleanLabel}"`,
+          actor: currentUser(),
+          title: `${currentUser()} added extra info "${cleanLabel}"`,
           description: cleanValue,
           timestamp: ts,
         };
@@ -635,8 +650,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
             act = {
               id: makeId("act"),
               kind: "owner_change",
-              actor: CURRENT_USER,
-              title: `${CURRENT_USER} changed Owner`,
+              actor: currentUser(),
+              title: `${currentUser()} changed Owner`,
               fromValue: lead.owner,
               toValue: updates.owner,
               timestamp: ts,
@@ -645,8 +660,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
             act = {
               id: makeId("act"),
               kind: "field_change",
-              actor: CURRENT_USER,
-              title: activityLabel || `${CURRENT_USER} changed 1 record field`,
+              actor: currentUser(),
+              title: activityLabel || `${currentUser()} changed 1 record field`,
               timestamp: ts,
             };
           }
@@ -674,7 +689,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
                   {
                     id: makeId("act"),
                     kind,
-                    actor: CURRENT_USER,
+                    actor: currentUser(),
                     title,
                     description,
                     timestamp: ts,
@@ -703,8 +718,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           const act: LeadActivity = {
             id: makeId("act"),
             kind: "task",
-            actor: CURRENT_USER,
-            title: `${CURRENT_USER} created a task`,
+            actor: currentUser(),
+            title: `${currentUser()} created a task`,
             description: `${task.title} (Due ${task.dueDate})`,
             timestamp: ts,
           };
@@ -733,10 +748,10 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           ? {
               id: makeId("act"),
               kind: "task",
-              actor: CURRENT_USER,
+              actor: currentUser(),
               title: target.completed
-                ? `${CURRENT_USER} reopened a task`
-                : `${CURRENT_USER} completed a task`,
+                ? `${currentUser()} reopened a task`
+                : `${currentUser()} completed a task`,
               description: target.title,
               timestamp: ts,
             }
@@ -776,7 +791,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
                     name,
                     size,
                     type,
-                    uploadedBy: CURRENT_USER,
+                    uploadedBy: currentUser(),
                     uploadedAt: ts.slice(0, 10),
                   },
                   ...lead.files,
@@ -785,8 +800,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
                   {
                     id: makeId("act"),
                     kind: "field_change",
-                    actor: CURRENT_USER,
-                    title: `${CURRENT_USER} attached file ${name}`,
+                    actor: currentUser(),
+                    title: `${currentUser()} attached file ${name}`,
                     timestamp: ts,
                   },
                   ...lead.activities,
@@ -820,7 +835,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       id: makeId("ex"),
       label: e.label.trim(),
       value: e.value.trim(),
-      addedBy: CURRENT_USER,
+      addedBy: currentUser(),
       addedAt: ts,
     }));
 
@@ -828,7 +843,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       ? [
           {
             id: makeId("note"),
-            author: CURRENT_USER,
+            author: currentUser(),
             createdAt: ts,
             category: "General",
             content: input.initialNote.trim(),
@@ -869,8 +884,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         {
           id: makeId("act"),
           kind: "stage_change",
-          actor: CURRENT_USER,
-          title: `${CURRENT_USER} created lead in ${input.stage}`,
+          actor: currentUser(),
+          title: `${currentUser()} created lead in ${input.stage}`,
           description: input.initialNote?.trim() || undefined,
           timestamp: ts,
         },
@@ -896,6 +911,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetDemoData = useCallback(() => {
+    if (getStaffName()) return;
     setLeads(() => initialLeads);
     setIntegrations(() => initialIntegrations);
     try {
@@ -923,11 +939,19 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     [leads],
   );
 
+  const owners = useMemo(() =>
+    getStaffName()
+      ? Array.from(new Set([...getStaffNames(), ...leads.map((lead) => lead.owner)]))
+      : [...OWNERS],
+  [leads]);
+
   const value = useMemo<LeadsContextValue>(
     () => ({
       leads,
       integrations,
-      currentUser: CURRENT_USER,
+      currentUser: currentUser(),
+      owners,
+      isDemo: !getStaffName(),
       openTasksCount,
       overdueLeadsCount,
       moveLeadStage,
@@ -955,6 +979,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     [
       leads,
       integrations,
+      owners,
       openTasksCount,
       overdueLeadsCount,
       moveLeadStage,

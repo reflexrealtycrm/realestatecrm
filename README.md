@@ -32,3 +32,26 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Shared CRM database
+
+Set `DATABASE_URL` to the pooled Neon connection string in `.env.local`. Keep
+`BETTER_AUTH_SECRET` in the local `.env` file or in the deployment's secret
+settings. Set `BETTER_AUTH_URL` to the exact CRM origin if it differs from
+`http://127.0.0.1:3001`. Restart the app after changing configuration.
+
+Run `npm run db:migrate` to prepare the database. To provision staff, set
+`CRM_NEW_STAFF_PASSWORD` in the operator's environment and run
+`npm run db:create-staff -- staff@example.com "Staff Name"`. Clear that
+environment variable after use. Staff sign in with individual accounts and share
+one workspace.
+
+A new Neon workspace starts with an empty pipeline. If this browser has
+previously saved leads, an import button appears after sign-in while the Neon
+pipeline is new. The import includes the entire browser snapshot, so review it
+for sample records before importing. The browser copy stays available.
+
+PostgreSQL stores the CRM's existing records, including call logs and inbox
+history entered through the app. The attachment feature currently tracks file
+metadata. File uploads and delivery through external call, email, or WhatsApp
+providers require their own integrations.

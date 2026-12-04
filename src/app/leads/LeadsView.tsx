@@ -28,7 +28,6 @@ import {
   BUDGET_RANGES,
   LEAD_SOURCES,
   LEAD_STAGES,
-  OWNERS,
   type BudgetRange,
   type Lead,
   type LeadRecordStatus,
@@ -61,6 +60,8 @@ export function LeadsView() {
     updateLeadFields,
     addLead,
     resetDemoData,
+    isDemo,
+    owners,
     overdueLeadsCount,
     currentUser,
   } = useLeadsStore();
@@ -86,7 +87,7 @@ export function LeadsView() {
   const [sortBy, setSortBy] = useState<SortField>("manual");
   const [sortDesc, setSortDesc] = useState(true);
   const [query, setQuery] = useState(initialQuery);
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(
@@ -235,7 +236,7 @@ export function LeadsView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "erino-leads-export.csv";
+    a.download = "propdesk-leads-export.csv";
     a.click();
     URL.revokeObjectURL(url);
     setMoreMenuOpen(false);
@@ -243,7 +244,7 @@ export function LeadsView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 lg:px-6">
-      {/* Header Row matching Erino Image 1, 3, 4 */}
+      {/* Leads header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] font-medium text-zinc-400">Leads</p>
@@ -341,9 +342,11 @@ export function LeadsView() {
 
           <button
             type="button"
-            onClick={() => setShowAdvancedFilters((v) => !v)}
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            aria-controls="lead-filters"
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
-              showAdvancedFilters
+              showFilters
                 ? "border-[#6d28d9] bg-[#f5f3ff] text-[#5b21b6]"
                 : "border-[#e5e7eb] bg-white text-zinc-700 hover:bg-zinc-50"
             }`}
@@ -381,147 +384,148 @@ export function LeadsView() {
                   <Download className="size-3.5" />
                   Export CSV
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetDemoData();
-                    setMoreMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-600 hover:bg-rose-50"
-                >
-                  <RotateCcw className="size-3.5" />
-                  Reset Demo Data
-                </button>
+                {isDemo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetDemoData();
+                      setMoreMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-600 hover:bg-rose-50"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    Reset Demo Data
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Filter Pills Row matching Erino Image 1, 3, 4 */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Status Pill */}
-        <div
-          className={`inline-flex items-center overflow-hidden rounded-md border text-[11.5px] font-medium ${
-            statusFilter === "All"
-              ? "border-[#e5e7eb] bg-white text-zinc-700"
-              : "border-[#f59e0b]/40 bg-[#fef3c7] text-[#b45309]"
-          }`}
-        >
-          <select
-            aria-label="Record status filter"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as LeadRecordStatus | "All")
-            }
-            className="bg-transparent py-1 pl-2.5 pr-1 font-semibold focus:outline-none"
-          >
-            <option value="Open">Open</option>
-            <option value="Won">Won</option>
-            <option value="Lost">Lost</option>
-            <option value="All">All Status</option>
-          </select>
-          {statusFilter !== "All" && (
-            <button
-              type="button"
-              onClick={() => setStatusFilter("All")}
-              aria-label="Clear status filter"
-              className="px-1.5 py-1 hover:bg-[#fde68a]"
-            >
-              <X className="size-3" />
-            </button>
-          )}
-        </div>
-
-        {/* Owner Filter */}
-        <div className="relative inline-flex items-center">
-          <select
-            aria-label="Filter by owner"
-            value={ownerFilter}
-            onChange={(e) => setOwnerFilter(e.target.value)}
-            className={`appearance-none rounded-md border py-1 pl-2.5 pr-6 text-[11.5px] font-medium focus:outline-none ${
-              ownerFilter !== "All"
-                ? "border-[#6d28d9] bg-[#f5f3ff] text-[#5b21b6]"
-                : "border-[#e5e7eb] bg-white text-zinc-700"
+      <div id="lead-filters" hidden={!showFilters} className="space-y-3">
+        {/* Quick filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Status Pill */}
+          <div
+            className={`inline-flex items-center overflow-hidden rounded-md border text-[11.5px] font-medium ${
+              statusFilter === "All"
+                ? "border-[#e5e7eb] bg-white text-zinc-700"
+                : "border-[#f59e0b]/40 bg-[#fef3c7] text-[#b45309]"
             }`}
           >
-            <option value="All">Owner</option>
-            {OWNERS.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-1.5 size-3 text-zinc-400" />
-        </div>
+            <select
+              aria-label="Record status filter"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as LeadRecordStatus | "All")
+              }
+              className="bg-transparent py-1 pl-2.5 pr-1 font-semibold focus:outline-none"
+            >
+              <option value="Open">Open</option>
+              <option value="Won">Won</option>
+              <option value="Lost">Lost</option>
+              <option value="All">All Status</option>
+            </select>
+            {statusFilter !== "All" && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter("All")}
+                aria-label="Clear status filter"
+                className="px-1.5 py-1 hover:bg-[#fde68a]"
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </div>
 
-        {/* Sort Control (Updated At ↓) */}
-        <div className="inline-flex items-center overflow-hidden rounded-md border border-[#e5e7eb] bg-white text-[11.5px] text-zinc-700">
-          <select
-            aria-label="Sort leads by"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortField)}
-            className="bg-transparent py-1 pl-2.5 pr-1 font-medium focus:outline-none"
-          >
-            <option value="manual">Pipeline Order</option>
-            <option value="updatedAt">Updated At</option>
-            <option value="createdAt">Created At</option>
-            <option value="name">Lead Name</option>
-          </select>
+          {/* Owner Filter */}
+          <div className="relative inline-flex items-center">
+            <select
+              aria-label="Filter by owner"
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value)}
+              className={`appearance-none rounded-md border py-1 pl-2.5 pr-6 text-[11.5px] font-medium focus:outline-none ${
+                ownerFilter !== "All"
+                  ? "border-[#6d28d9] bg-[#f5f3ff] text-[#5b21b6]"
+                  : "border-[#e5e7eb] bg-white text-zinc-700"
+              }`}
+            >
+              <option value="All">Owner</option>
+              {owners.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-1.5 size-3 text-zinc-400" />
+          </div>
+
+          {/* Sort Control (Updated At ↓) */}
+          <div className="inline-flex items-center overflow-hidden rounded-md border border-[#e5e7eb] bg-white text-[11.5px] text-zinc-700">
+            <select
+              aria-label="Sort leads by"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortField)}
+              className="bg-transparent py-1 pl-2.5 pr-1 font-medium focus:outline-none"
+            >
+              <option value="manual">Pipeline Order</option>
+              <option value="updatedAt">Updated At</option>
+              <option value="createdAt">Created At</option>
+              <option value="name">Lead Name</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setSortDesc((v) => !v)}
+              title="Toggle sort direction"
+              className="border-l border-[#e5e7eb] px-2 py-1 hover:bg-zinc-50"
+            >
+              <ArrowDownUp className="size-3 text-zinc-500" />
+            </button>
+          </div>
+
+          {/* Today's Follow Up */}
           <button
             type="button"
-            onClick={() => setSortDesc((v) => !v)}
-            title="Toggle sort direction"
-            className="border-l border-[#e5e7eb] px-2 py-1 hover:bg-zinc-50"
+            onClick={() => setTodaysFollowUpOnly((v) => !v)}
+            className={`rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+              todaysFollowUpOnly
+                ? "border-[#6d28d9] bg-[#ede9fe] text-[#5b21b6]"
+                : "border-[#e5e7eb] bg-white text-zinc-700 hover:bg-zinc-50"
+            }`}
           >
-            <ArrowDownUp className="size-3 text-zinc-500" />
+            Today&apos;s Follow Up
           </button>
+
+          {/* Overdue Badge Filter */}
+          <button
+            type="button"
+            onClick={() => setOverdueOnly((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+              overdueOnly
+                ? "border-rose-500 bg-rose-50 text-rose-700"
+                : "border-[#e5e7eb] bg-white text-zinc-700 hover:bg-zinc-50"
+            }`}
+          >
+            <span>Overdue</span>
+            <span className="rounded bg-[#ef4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+              {overdueLeadsCount}
+            </span>
+          </button>
+
+          {/* Quick Search Input */}
+          <div className="relative ml-auto w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name, phone, project, notes..."
+              className="w-full rounded-md border border-[#e5e7eb] bg-white py-1 pl-8 pr-2.5 text-[11.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-[#6d28d9] focus:outline-none"
+            />
+          </div>
         </div>
 
-        {/* Today's Follow Up */}
-        <button
-          type="button"
-          onClick={() => setTodaysFollowUpOnly((v) => !v)}
-          className={`rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-            todaysFollowUpOnly
-              ? "border-[#6d28d9] bg-[#ede9fe] text-[#5b21b6]"
-              : "border-[#e5e7eb] bg-white text-zinc-700 hover:bg-zinc-50"
-          }`}
-        >
-          Today&apos;s Follow Up
-        </button>
-
-        {/* Overdue Badge Filter */}
-        <button
-          type="button"
-          onClick={() => setOverdueOnly((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-            overdueOnly
-              ? "border-rose-500 bg-rose-50 text-rose-700"
-              : "border-[#e5e7eb] bg-white text-zinc-700 hover:bg-zinc-50"
-          }`}
-        >
-          <span>Overdue</span>
-          <span className="rounded bg-[#ef4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
-            {overdueLeadsCount}
-          </span>
-        </button>
-
-        {/* Quick Search Input */}
-        <div className="relative ml-auto w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name, phone, project, notes..."
-            className="w-full rounded-md border border-[#e5e7eb] bg-white py-1 pl-8 pr-2.5 text-[11.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-[#6d28d9] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Easy Filter Bar */}
-      {showAdvancedFilters && (
         <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-xs">
           <label className="flex items-center gap-1.5">
             <span className="text-zinc-500">Stage:</span>
@@ -607,19 +611,7 @@ export function LeadsView() {
             Clear Filters
           </button>
         </div>
-      )}
-
-      {/* Drag & Drop Tip Banner in Kanban mode */}
-      {viewMode === "kanban" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#ddd6fe] bg-[#faf8ff] px-3 py-1.5 text-[11.5px] text-[#5b21b6]">
-          <span>
-            <strong>Drag & Drop Reasoning:</strong> Drag any lead card into a new stage column to record the move reason & attach extra info.
-          </span>
-          <span className="text-[11px] text-zinc-500">
-            Click any card to view or attach Notes & Extra Info
-          </span>
-        </div>
-      )}
+      </div>
 
       {/* Main Split Workspace: Kanban/Table + Right Lead Detail Drawer */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">

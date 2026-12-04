@@ -4,11 +4,11 @@ import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { Topbar } from "@/components/Topbar";
-import { LEAD_SOURCES, LEAD_STAGES, OWNERS, STAGE_META } from "@/lib/data";
+import { LEAD_SOURCES, LEAD_STAGES, STAGE_META } from "@/lib/data";
 import { formatINRShort } from "@/lib/format";
 
 export default function ReportsPage() {
-  const { leads } = useLeadsStore();
+  const { leads, owners } = useLeadsStore();
 
   const totalLeads = Math.max(1, leads.length);
   const totalPipelineValue = leads.reduce((s, l) => s + l.budgetAmount, 0);
@@ -43,7 +43,7 @@ export default function ReportsPage() {
     };
   }).sort((a, b) => b.count - a.count);
 
-  const byOwner = OWNERS.map((owner) => {
+  const byOwner = owners.map((owner) => {
     const items = leads.filter((l) => l.owner === owner);
     return {
       owner,
