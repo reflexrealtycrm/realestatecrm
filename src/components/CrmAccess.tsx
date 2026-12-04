@@ -3,16 +3,21 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { canImportBrowserLeads, connectCrm, flushCrmSaves, updateCrmRecords, useCrmSaveError } from "./crm-storage";
 import type { Lead } from "@/lib/data";
+import { RealtyBackdrop } from "./RealtyBackdrop";
 
 const LEGACY_LEADS_KEY = "propdesk_erino_leads_v1";
 
-export function CrmAccess({ children }: { children: ReactNode }) {
+export function CrmAccess({ children, databaseConfigured = true }: { children: ReactNode; databaseConfigured?: boolean }) {
   const [status, setStatus] = useState<"loading" | "signed-out" | "ready" | "unavailable">("loading");
   const [error, setError] = useState("");
   const [browserLeads, setBrowserLeads] = useState<Lead[]>([]);
   const saveError = useCrmSaveError();
 
   async function load() {
+    if (!databaseConfigured) {
+      setStatus("signed-out");
+      return;
+    }
     try {
       if (!(await connectCrm())) {
         setStatus("signed-out");
@@ -38,6 +43,10 @@ export function CrmAccess({ children }: { children: ReactNode }) {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!databaseConfigured) {
+      setError("Staff sign-in requires a configured database. You can explore the demo below.");
+      return;
+    }
     setError("");
     const form = new FormData(event.currentTarget);
     try {
@@ -57,6 +66,11 @@ export function CrmAccess({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    if (!databaseConfigured) {
+      setStatus("signed-out");
+      setError("");
+      return;
+    }
     try {
       const saved = await flushCrmSaves();
       if (!saved && !window.confirm("Some changes are unsaved. Sign out and discard them?")) return;
@@ -93,9 +107,23 @@ export function CrmAccess({ children }: { children: ReactNode }) {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center p-6">
-      <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-6">
-        <h1 className="text-lg font-semibold">Reflex Realty CRM</h1>
+    <main className="realty-login">
+      <section className="realty-story" aria-label="Reflex Realty">
+        <div className="realty-brand"><span className="realty-brand-mark">R</span> REFLEX <span className="realty-brand-detail">REALTY</span></div>
+        <div className="realty-story-copy">
+          <p className="realty-eyebrow">YOUR NEXT CHAPTER STARTS HERE</p>
+          <h1>Great relationships.<br /><span>Built from the ground up.</span></h1>
+          <p>The space to connect people, properties, and possibilities.</p>
+        </div>
+        <RealtyBackdrop />
+        <p className="realty-story-footer">REAL ESTATE. REAL CONNECTIONS.</p>
+      </section>
+      <section className="realty-login-panel" aria-labelledby="realty-login-title">
+      <div className="realty-login-card">
+        <div className="realty-card-icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" /><path d="M9 21v-8h6v8" /></svg></div>
+        <p className="realty-eyebrow">REFLEX REALTY CRM</p>
+        <h2 id="realty-login-title">Welcome back</h2>
+        <p className="realty-login-intro">Your properties. Your people. All in one place.</p>
         {status === "loading" && <p className="mt-3 text-sm">Loading CRM…</p>}
         {status === "unavailable" && (
           <div className="mt-3 text-sm">
@@ -104,20 +132,29 @@ export function CrmAccess({ children }: { children: ReactNode }) {
           </div>
         )}
         {status === "signed-out" && (
-          <form className="mt-4 grid gap-3" onSubmit={signIn}>
+          <form className="realty-login-form" onSubmit={signIn}>
             <label className="grid gap-1 text-sm">
               Staff email
-              <input className="rounded border border-zinc-300 p-2" name="email" type="email" autoComplete="username" required />
+              <input className="realty-input" name="email" type="email" placeholder="you@company.com" autoComplete="username" required />
             </label>
             <label className="grid gap-1 text-sm">
               Password
-              <input className="rounded border border-zinc-300 p-2" name="password" type="password" autoComplete="current-password" required />
+              <input className="realty-input" name="password" type="password" placeholder="Enter your password" autoComplete="current-password" required />
             </label>
             {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-            <button className="rounded bg-violet-700 p-2 text-white">Sign in</button>
+            <button className="realty-submit">Sign in</button>
           </form>
         )}
+        {!databaseConfigured && status === "signed-out" && (
+          <div className="mt-5 grid gap-2 text-center">
+            <p className="text-sm text-slate-500">Local preview · Staff sign-in is not configured.</p>
+            <button type="button" className="rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600" onClick={() => { setError(""); setStatus("ready"); }}>Explore demo workspace</button>
+          </div>
+        )}
+        <p className="realty-access-note">Authorized staff access</p>
       </div>
+      <p className="realty-panel-footer">Reflex Realty &middot; A better way to build your business.</p>
+      </section>
     </main>
   );
 }

@@ -29,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full bg-[#f6f7f9] font-sans text-zinc-900">
-        {process.env.DATABASE_URL ? <CrmAccess>{workspace}</CrmAccess> : workspace}
+        <CrmAccess databaseConfigured={Boolean(process.env.DATABASE_URL)}>{workspace}</CrmAccess>
       </body>
     </html>
   );
