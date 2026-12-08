@@ -28,7 +28,7 @@ export default function IntegrationsPage() {
   const installedCount = integrations.filter((i) => i.installed).length;
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Integrations" breadcrumb="Settings /" />
 
       <div className="mx-auto w-full max-w-6xl space-y-5 p-4 lg:p-6">

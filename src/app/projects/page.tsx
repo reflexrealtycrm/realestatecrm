@@ -25,7 +25,7 @@ export default function ProjectsPage() {
   });
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Projects" breadcrumb="Applications /" />
 
       <div className="space-y-4 p-4 lg:p-6">

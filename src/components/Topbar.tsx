@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { Bell, LogOut, Search, Settings } from "lucide-react";
+import { Bell, LogOut, Search } from "lucide-react";
 import { useSignOut } from "./CrmAccess";
 import { getInitials } from "@/lib/format";
 import { MobileNav } from "./MobileNav";
@@ -20,35 +20,35 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
   const shownFollowUps = dueFollowUps.slice(0, 6);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-[#e5e7eb] bg-white px-4 py-2.5 lg:px-6">
+    <header className="relative z-20 px-4 pb-3 pt-4 lg:px-2 lg:pt-3">
       <Suspense fallback={null}>
         <MobileNav className="mb-2.5 border-b border-zinc-100 pb-2.5 lg:hidden" />
       </Suspense>
 
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0">
           {breadcrumb && (
-            <span className="text-[12px] text-zinc-400">{breadcrumb}</span>
+            <p className="text-[12px] font-medium text-[#9a98ad]">{breadcrumb}</p>
           )}
           {title && (
-            <h1 className="truncate text-[14px] font-semibold text-zinc-900">
+            <h1 className="truncate text-[22px] font-bold tracking-tight text-[#1c1a33] lg:text-[28px]">
               {title}
             </h1>
           )}
         </div>
 
-        <div className="ml-auto flex items-center gap-2.5">
-          <form action="/leads" role="search" className="relative w-48 sm:w-72">
+        <div className="ml-auto flex items-center gap-3">
+          <form action="/leads" role="search" className="relative w-44 sm:w-64">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8d8ba3]"
               aria-hidden
             />
             <input
               type="search"
               name="q"
-              placeholder="Search leads, phone, projects..."
+              placeholder="Search something..."
               aria-label="Global search"
-              className="w-full rounded-md border border-[#e5e7eb] bg-[#f8f9fb] py-1.5 pl-8 pr-3 text-[12.5px] text-zinc-900 placeholder:text-zinc-400 focus:border-[#6d28d9] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6d28d9]/15"
+              className="h-10 w-full rounded-xl border border-transparent bg-white pl-10 pr-3 text-[13px] text-[#1c1a33] shadow-[0_4px_14px_-8px_rgba(76,61,160,0.25)] placeholder:text-[#a5a3b8] focus:border-[#c9c2fa] focus:outline-none focus:ring-3 focus:ring-[#7c6cf2]/15"
             />
           </form>
 
@@ -57,9 +57,9 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
               aria-label="Notifications"
-              className="relative grid size-8 place-items-center rounded-md border border-[#e5e7eb] bg-white text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
+              className="relative grid size-10 place-items-center rounded-xl text-[#3a3852] transition-colors hover:bg-white"
             >
-              <Bell className="size-4" strokeWidth={1.75} />
+              <Bell className="size-[19px]" strokeWidth={1.9} />
               {dueCount > 0 && (
                 <span
                   className={`absolute -right-1 -top-1 grid min-w-[16px] place-items-center rounded-full px-1 text-[9px] font-bold leading-4 text-white ${
@@ -72,7 +72,7 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-lg border border-[#e5e7eb] bg-white p-3 shadow-lg">
+              <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#ece9fb] bg-white p-3 shadow-[0_20px_50px_-20px_rgba(76,61,160,0.35)]">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-xs font-semibold text-zinc-900">
                     Follow-ups due ({overdueLeadsCount} overdue · {dueCount - overdueLeadsCount} today)
@@ -80,7 +80,7 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
                   <Link
                     href="/leads?filter=overdue"
                     onClick={() => setNotifOpen(false)}
-                    className="text-[11px] font-medium text-[#6d28d9] hover:underline"
+                    className="text-[11px] font-medium text-[#7c6cf2] hover:underline"
                   >
                     View all
                   </Link>
@@ -122,15 +122,6 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
             )}
           </div>
 
-          <Link
-            href="/settings/integrations"
-            title="Settings & Integrations"
-            aria-label="Settings and Integrations"
-            className="grid size-8 place-items-center rounded-md border border-[#e5e7eb] bg-white text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
-          >
-            <Settings className="size-4" strokeWidth={1.75} />
-          </Link>
-
           <div className="relative">
             <button
               type="button"
@@ -138,14 +129,14 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
               aria-label="Profile menu"
               aria-expanded={profileOpen}
               title={currentUser}
-              className="grid size-8 place-items-center rounded-full bg-[#6d28d9] text-[11px] font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d28d9]"
+              className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#f3c9a8] to-[#d99a7b] text-[12px] font-bold text-white ring-2 ring-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c6cf2]"
             >
               {getInitials(currentUser)}
             </button>
             {profileOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setProfileOpen(false)} aria-hidden />
-                <div className="absolute right-0 z-20 mt-2 w-52 rounded-lg border border-[#e5e7eb] bg-white p-1.5 shadow-lg">
+                <div className="absolute right-0 z-20 mt-2 w-52 rounded-2xl border border-[#ece9fb] bg-white p-1.5 shadow-[0_20px_50px_-20px_rgba(76,61,160,0.35)]">
                   <p className="truncate px-2.5 py-2 text-[12.5px] font-medium text-zinc-900">{currentUser}</p>
                   {signOut && (
                     <button

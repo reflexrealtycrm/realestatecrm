@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function LeadsPage() {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Leads" breadcrumb="Pipelines /" />
       <Suspense
         fallback={

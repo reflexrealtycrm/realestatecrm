@@ -55,7 +55,7 @@ export default function ReportsPage() {
   }).sort((a, b) => b.total - a.total);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Reports" breadcrumb="Overview /" />
 
       <div className="space-y-5 p-4 lg:p-6">

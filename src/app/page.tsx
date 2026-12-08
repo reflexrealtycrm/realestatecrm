@@ -1,223 +1,471 @@
 "use client";
 
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
-  CalendarClock,
-  CheckCircle2,
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Clock,
+  Flame,
   GitBranch,
-  Layers,
-  StickyNote,
+  House,
+  TrendingUp,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
-import { StageBadge } from "@/components/StatusBadge";
 import { Topbar } from "@/components/Topbar";
-import { formatDateTime, formatINRShort } from "@/lib/format";
+import { LEAD_STAGES } from "@/lib/data";
+
+const ACCENT = "#7c6cf2";
+const DAY_MS = 86_400_000;
+const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+const card = "rounded-[22px] bg-white shadow-[0_8px_30px_-14px_rgba(76,61,160,0.18)]";
+
+/** "yyyy-mm-dd" in local time. */
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// Today's date only exists in the browser; the prerendered page shows the frame without it.
+const noopSubscribe = () => () => {};
+function useToday() {
+  return useSyncExternalStore(noopSubscribe, () => dayKey(new Date()), () => null);
+}
+
+type Counts = { requirements: { total: number; active: number; won: number }; properties: { all: number; active: number; sold: number } };
+
+/** Small summary numbers for the Requirements and Properties cards. */
+function useInventoryCounts() {
+  const [counts, setCounts] = useState<Counts | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const get = (url: string) => fetch(url, { cache: "no-store", signal: controller.signal }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+    Promise.all([
+      get("/api/requirements?pageSize=10"),
+      get("/api/requirements?pageSize=10&status=Active"),
+      get("/api/requirements?pageSize=10&status=Won"),
+      get("/api/properties?pageSize=1"),
+    ])
+      .then(([all, active, won, props]) =>
+        setCounts({
+          requirements: { total: all.total, active: active.total, won: won.total },
+          properties: { all: props.counts.views.all, active: props.counts.views.active, sold: props.counts.views.sold },
+        }),
+      )
+      .catch(() => { /* cards show "—" when the database is unavailable */ });
+    return () => controller.abort();
+  }, []);
+  return counts;
+}
+
+const fmt = (n: number | undefined) => (n == null ? "—" : n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
+const pct = (part: number | undefined, whole: number | undefined) => (part == null || !whole ? 0 : Math.round((part / whole) * 100));
 
 export default function DashboardPage() {
-  const { leads, overdueLeadsCount } = useLeadsStore();
+  const { leads, currentUser, overdueLeadsCount } = useLeadsStore();
+  const today = useToday();
+  const counts = useInventoryCounts();
+  const firstName = currentUser.split(" ")[0] || "there";
 
-  const openLeads = leads.filter((l) => l.recordStatus === "Open");
-  const todaysLeads = openLeads.filter((l) => l.followUpState === "Today");
-  const bookedLeads = leads.filter((l) => l.stage === "Booked");
-  const pipelineValue = openLeads.reduce((sum, l) => sum + l.budgetAmount, 0);
-
-  const recentNotes = leads
-    .flatMap((lead) =>
-      lead.notes.map((note) => ({
-        ...note,
-        leadId: lead.id,
-        leadName: lead.name,
-        project: lead.projectsInterestedIn,
-      })),
-    )
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 6);
+  const open = leads.filter((l) => l.recordStatus === "Open");
+  const contacted = leads.filter((l) => l.stage !== "New Lead");
+  const booked = leads.filter((l) => l.stage === "Booked");
+  const visitsScheduled = leads.filter((l) => l.stage === "Site Visit Scheduled").length;
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <Topbar title="Dashboard" breadcrumb="Overview /" />
+    <div className="flex flex-1 flex-col">
+      <Topbar title={`Welcome back, ${firstName}!`} />
 
-      <div className="space-y-4 p-4 lg:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[17px] font-semibold tracking-tight text-zinc-900">
-            Sales Overview
-          </h2>
-          <Link
-            href="/leads"
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#6d28d9] px-3.5 py-2 text-[12px] font-medium text-white shadow-xs hover:bg-[#5b21b6]"
-          >
-            <GitBranch className="size-3.5" />
-            Open Leads Pipeline
-          </Link>
-        </div>
-
-        {/* Essential KPI Row */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard
-            label="Open Leads"
-            value={String(openLeads.length)}
-            sub={`${formatINRShort(pipelineValue)} active pipeline`}
-            icon={Layers}
-            tone="purple"
-            href="/leads"
-          />
-          <KpiCard
-            label="Today's Follow-ups"
-            value={String(todaysLeads.length)}
-            sub="Scheduled for today"
-            icon={CalendarClock}
-            tone="amber"
-            href="/leads"
-          />
-          <KpiCard
-            label="Overdue"
-            value={String(overdueLeadsCount)}
-            sub="Needs immediate follow-up"
-            icon={AlertCircle}
-            tone="rose"
-            href="/leads?filter=overdue"
-          />
-          <KpiCard
-            label="Booked"
-            value={String(bookedLeads.length)}
-            sub="Closed won units"
-            icon={CheckCircle2}
-            tone="emerald"
-            href="/leads?stage=Booked"
-          />
-        </div>
-
-        {/* Two Core Actionable Panels */}
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <section className="rounded-xl border border-[#e5e7eb] bg-white p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-[13.5px] font-semibold text-zinc-900">
-                Today&apos;s Work Leads
-              </h3>
-              <Link
+      <div className="grid flex-1 grid-cols-1 gap-4 px-4 pb-4 lg:px-2 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-4">
+          {/* Pipeline cards */}
+          <section>
+            <SectionHead title="Your Pipeline" href="/leads" />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <PipelineCard
+                title="Leads"
+                subtitle="Sales pipeline"
+                icon={GitBranch}
+                tone="violet"
                 href="/leads"
-                className="text-[11.5px] font-medium text-[#6d28d9] hover:underline"
-              >
-                View all
-              </Link>
+                stats={[[Users, fmt(leads.length)], [Flame, fmt(open.length)], [TrendingUp, fmt(booked.length)]]}
+                statLabels={["Total leads", "Open", "Booked"]}
+                label="Contacted"
+                progress={pct(contacted.length, leads.length)}
+              />
+              <PipelineCard
+                title="Requirements"
+                subtitle="Buy & rent enquiries"
+                icon={ClipboardList}
+                tone="lime"
+                href="/requirements"
+                stats={[[Users, fmt(counts?.requirements.total)], [Flame, fmt(counts?.requirements.active)], [TrendingUp, fmt(counts?.requirements.won)]]}
+                statLabels={["Total", "Active", "Won"]}
+                label="Active"
+                progress={pct(counts?.requirements.active, counts?.requirements.total)}
+              />
+              <PipelineCard
+                title="Properties"
+                subtitle="Inventory"
+                icon={House}
+                tone="amber"
+                href="/properties"
+                stats={[[House, fmt(counts?.properties.all)], [Flame, fmt(counts?.properties.active)], [TrendingUp, fmt(counts?.properties.sold)]]}
+                statLabels={["All properties", "Active", "Sold"]}
+                label="Available"
+                progress={pct(counts?.properties.active, counts?.properties.all)}
+              />
             </div>
-            <ul className="divide-y divide-[#eef0f3]">
-              {openLeads.slice(0, 7).map((lead) => (
-                <li key={lead.id}>
-                  <Link
-                    href={`/leads?leadId=${encodeURIComponent(lead.id)}`}
-                    className="flex items-center justify-between gap-2 py-2.5 text-[12px] hover:bg-zinc-50"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-zinc-900">
-                        {lead.name}
-                      </p>
-                      <p className="truncate text-[11px] text-zinc-500">
-                        {lead.projectsInterestedIn} · {lead.owner}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <StageBadge stage={lead.stage} />
-                      <span
-                        className={`text-[10px] font-medium ${
-                          lead.followUpState === "Overdue"
-                            ? "text-rose-600"
-                            : lead.followUpState === "Today"
-                              ? "text-emerald-600"
-                              : "text-zinc-400"
-                        }`}
-                      >
-                        {lead.followUpLabel}
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
           </section>
 
-          <section className="rounded-xl border border-[#e5e7eb] bg-white p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-[13.5px] font-semibold text-zinc-900">
-                <StickyNote className="size-4 text-[#6d28d9]" />
-                Recent Lead Notes &amp; Reasons
-              </h3>
-              <Link
-                href="/notes"
-                className="text-[11.5px] font-medium text-[#6d28d9] hover:underline"
-              >
-                All notes
-              </Link>
-            </div>
-            <ul className="space-y-2.5">
-              {recentNotes.map((note) => (
-                <li
-                  key={note.id}
-                  className="rounded-lg border border-[#eef0f3] bg-[#f8f9fb] p-2.5 text-[11.5px]"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <Link
-                      href={`/leads?leadId=${encodeURIComponent(note.leadId)}`}
-                      className="font-semibold text-[#5b21b6] hover:underline"
-                    >
-                      {note.leadName}
-                    </Link>
-                    <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 ring-1 ring-zinc-200">
-                      {note.category}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-zinc-700">{note.content}</p>
-                  <p className="mt-1 text-[10px] text-zinc-400">
-                    {note.author} · {formatDateTime(note.createdAt)}
-                  </p>
-                </li>
-              ))}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ActivityChart leads={leads} today={today} />
+            <FollowUpGauge open={open.length} overdue={overdueLeadsCount} visits={visitsScheduled} />
+          </div>
+
+          {/* Recent leads */}
+          <section>
+            <SectionHead title="Recent Leads" href="/leads" />
+            <ul className="space-y-3">
+              {[...open]
+                .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+                .slice(0, 4)
+                .map((lead, i) => {
+                  const stageIndex = LEAD_STAGES.indexOf(lead.stage);
+                  const progress = Math.round((Math.max(stageIndex, 0) / (LEAD_STAGES.indexOf("Booked") || 1)) * 100);
+                  const tones = ["violet", "lime", "amber", "sky"] as const;
+                  return (
+                    <li key={lead.id} className={`${card} flex flex-wrap items-center gap-4 px-4 py-3 sm:flex-nowrap`}>
+                      <IconTile icon={GitBranch} tone={tones[i % tones.length]} />
+                      <div className="min-w-[150px] flex-1">
+                        <p className="truncate text-[14px] font-bold text-[#1c1a33]">{lead.name}</p>
+                        <span className={`mt-1 inline-block rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${TONES[tones[i % tones.length]].chip}`}>
+                          {lead.stage}
+                        </span>
+                      </div>
+                      <div className="hidden w-32 sm:block">
+                        <p className="text-[11px] font-medium text-[#a5a3b8]">Follow-up</p>
+                        <p className="truncate text-[13px] font-semibold text-[#3a3852]">{lead.followUpLabel || "Not set"}</p>
+                      </div>
+                      <div className="hidden w-36 md:block">
+                        <p className="text-[11px] font-medium text-[#a5a3b8]">Owner</p>
+                        <p className="truncate text-[13px] font-semibold text-[#3a3852]">{lead.owner || "Unassigned"}</p>
+                      </div>
+                      <div className="flex w-36 items-center gap-2.5">
+                        <span className="w-9 text-[13px] font-bold text-[#1c1a33]">{progress}%</span>
+                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eeecf8]">
+                          <span className="block h-full rounded-full" style={{ width: `${progress}%`, background: ACCENT }} />
+                        </span>
+                      </div>
+                      <Link
+                        href={`/leads?leadId=${encodeURIComponent(lead.id)}`}
+                        className="ml-auto inline-flex h-8 items-center rounded-lg border border-[#c9c2fa] px-4 text-[12.5px] font-semibold text-[#5b4fd6] transition-colors hover:bg-[#f2f0fd]"
+                      >
+                        {lead.stage === "New Lead" ? "Start" : "Continue"}
+                      </Link>
+                    </li>
+                  );
+                })}
+              {open.length === 0 && (
+                <li className={`${card} px-4 py-8 text-center text-[13px] text-[#8d8ba3]`}>No open leads yet.</li>
+              )}
             </ul>
           </section>
+        </div>
+
+        {/* Right column */}
+        <div className="space-y-4">
+          <MiniCalendar leads={leads} today={today} />
+          <EventsCard leads={leads} today={today} />
         </div>
       </div>
     </div>
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  sub,
-  icon: Icon,
-  tone,
-  href,
+const TONES = {
+  violet: { tile: "bg-[#ece9fd] text-[#7c6cf2]", bar: "#8b7cf6", chip: "bg-[#ece9fd] text-[#6a5ae0]" },
+  lime: { tile: "bg-[#eef8d4] text-[#7a9a1c]", bar: "#a3cf3a", chip: "bg-[#eef8d4] text-[#678414]" },
+  amber: { tile: "bg-[#fdebd8] text-[#e0832f]", bar: "#f29a4a", chip: "bg-[#fdebd8] text-[#c46b1e]" },
+  sky: { tile: "bg-[#e0f0fd] text-[#3b8fd6]", bar: "#5aa7e8", chip: "bg-[#e0f0fd] text-[#2f7cbd]" },
+} as const;
+type Tone = keyof typeof TONES;
+
+function SectionHead({ title, href, label = "View all" }: { title: string; href?: string; label?: string }) {
+  return (
+    <div className="mb-3 flex items-center justify-between px-1">
+      <h2 className="text-[17px] font-bold text-[#1c1a33]">{title}</h2>
+      {href && (
+        <Link href={href} className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#7c6cf2] hover:text-[#5b4fd6]">
+          {label} <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function IconTile({ icon: Icon, tone }: { icon: LucideIcon; tone: Tone }) {
+  return (
+    <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${TONES[tone].tile}`}>
+      <Icon className="size-6" strokeWidth={1.8} aria-hidden />
+    </span>
+  );
+}
+
+function PipelineCard({
+  title, subtitle, icon, tone, href, stats, statLabels, label, progress,
 }: {
-  label: string;
-  value: string;
-  sub: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone: "purple" | "rose" | "amber" | "emerald";
+  title: string;
+  subtitle: string;
+  icon: LucideIcon;
+  tone: Tone;
   href: string;
+  stats: [LucideIcon, string][];
+  statLabels: string[];
+  label: string;
+  progress: number;
 }) {
-  const toneCls = {
-    purple: "bg-[#ede9fe] text-[#6d28d9]",
-    rose: "bg-rose-50 text-rose-600",
-    amber: "bg-amber-50 text-amber-600",
-    emerald: "bg-emerald-50 text-emerald-600",
-  }[tone];
+  return (
+    <Link href={href} className={`${card} block p-4 transition-transform hover:-translate-y-0.5`}>
+      <div className="flex items-center gap-3">
+        <IconTile icon={icon} tone={tone} />
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-bold text-[#1c1a33]">{title}</p>
+          <p className="truncate text-[11.5px] text-[#a5a3b8]">{subtitle}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex gap-1.5">
+        {stats.map(([Icon, value], i) => (
+          <span key={statLabels[i]} title={statLabels[i]} className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#efedf7] px-1.5 py-1 text-[11.5px] font-semibold text-[#55536b]">
+            <Icon className="size-3.5 text-[#8d8ba3]" aria-hidden />
+            {value}
+            <span className="sr-only">{statLabels[i]}</span>
+          </span>
+        ))}
+      </div>
+      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#eeecf8]">
+        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${progress}%`, background: TONES[tone].bar }} />
+      </div>
+      <p className="mt-2 text-[11.5px] text-[#8d8ba3]">
+        {label}: <span className="font-bold text-[#1c1a33]">{progress}%</span>
+      </p>
+    </Link>
+  );
+}
+
+type DashLead = ReturnType<typeof useLeadsStore>["leads"][number];
+
+/** Lead activity (calls, notes, stage changes…) per weekday for the current week. */
+function ActivityChart({ leads, today }: { leads: DashLead[]; today: string | null }) {
+  const { days, max, peak } = useMemo(() => {
+    const counts = Array(7).fill(0) as number[];
+    if (today) {
+      const now = new Date(`${today}T00:00:00`);
+      const monday = new Date(now.getTime() - ((now.getDay() + 6) % 7) * DAY_MS);
+      for (const lead of leads) {
+        for (const a of lead.activities) {
+          const t = new Date(a.timestamp);
+          const diff = Math.floor((new Date(dayKey(t) + "T00:00:00").getTime() - monday.getTime()) / DAY_MS);
+          if (diff >= 0 && diff < 7) counts[diff] += 1;
+        }
+      }
+    }
+    const top = Math.max(...counts, 1);
+    return { days: counts, max: top, peak: counts.indexOf(Math.max(...counts)) };
+  }, [leads, today]);
+  const total = days.reduce((a, b) => a + b, 0);
+  // Four evenly spaced labels, without repeats when the counts are tiny.
+  const ticks = [...new Set([max, Math.round((max * 2) / 3), Math.round(max / 3), 0])];
 
   return (
-    <Link
-      href={href}
-      className="flex items-start justify-between rounded-xl border border-[#e5e7eb] bg-white p-4 transition-shadow hover:shadow-sm"
-    >
-      <div>
-        <p className="text-[11.5px] font-medium text-zinc-500">{label}</p>
-        <p className="mt-1 text-[24px] font-bold tracking-tight text-zinc-900">
-          {value}
-        </p>
-        <p className="mt-0.5 text-[11px] text-zinc-400">{sub}</p>
+    <section className={`${card} p-5`}>
+      <div className="flex items-start justify-between">
+        <div>
+          <h3 className="text-[17px] font-bold text-[#1c1a33]">Leads Activity</h3>
+          <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-[#a5a3b8]">
+            <TrendingUp className="size-3.5 text-[#43b06a]" aria-hidden />
+            {total.toLocaleString("en-IN")} updates this week
+          </p>
+        </div>
+        <span className="rounded-lg border border-[#efedf7] px-2.5 py-1 text-[11.5px] font-semibold text-[#55536b]">Week</span>
       </div>
-      <span className={`grid size-9 place-items-center rounded-lg ${toneCls}`}>
-        <Icon className="size-4.5" />
-      </span>
-    </Link>
+      <div className="mt-4 flex h-44 gap-3">
+        <div className="flex flex-col justify-between pb-6 text-[10.5px] text-[#b3b1c4]">
+          {ticks.map((t, i) => <span key={i}>{fmt(t)}</span>)}
+        </div>
+        <div className="flex flex-1 items-end justify-between gap-2">
+          {days.map((n, i) => {
+            const isPeak = i === peak && n > 0;
+            return (
+              <div key={WEEKDAYS[i]} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                <div className="relative flex w-full max-w-[34px] flex-1 items-end">
+                  {isPeak && (
+                    <span className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-[#1c1a33] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      {n}
+                    </span>
+                  )}
+                  <div
+                    className="w-full rounded-lg transition-[height] duration-500"
+                    style={{ height: `${Math.max((n / max) * 100, 6)}%`, background: isPeak ? ACCENT : "#e6e2fb" }}
+                    title={`${n} updates`}
+                  />
+                </div>
+                <span className="text-[11px] font-medium text-[#8d8ba3]">{WEEKDAYS[i]}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Semicircle gauge: share of open leads whose follow-up is not overdue. */
+function FollowUpGauge({ open, overdue, visits }: { open: number; overdue: number; visits: number }) {
+  const onTrack = open ? Math.max(0, (open - overdue) / open) : 0;
+  const r = 80;
+  const arc = Math.PI * r;
+  return (
+    <section className={`${card} flex flex-col p-5`}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-[17px] font-bold text-[#1c1a33]">Follow-up Health</h3>
+        <Link href="/leads?filter=overdue" className="text-[12px] font-semibold text-[#7c6cf2] hover:text-[#5b4fd6]">View all</Link>
+      </div>
+      <div className="relative mx-auto mt-4 w-full max-w-[240px]">
+        <svg viewBox="0 0 200 115" className="w-full" aria-hidden>
+          <path d={`M 20 100 A ${r} ${r} 0 0 1 180 100`} fill="none" stroke="#ebe8fb" strokeWidth="14" strokeLinecap="round" />
+          <path
+            d={`M 20 100 A ${r} ${r} 0 0 1 180 100`}
+            fill="none"
+            stroke={ACCENT}
+            strokeWidth="14"
+            strokeLinecap="round"
+            strokeDasharray={arc}
+            strokeDashoffset={arc * (1 - onTrack)}
+            style={{ transition: "stroke-dashoffset 600ms ease" }}
+          />
+        </svg>
+        <div className="absolute inset-x-0 bottom-1 text-center">
+          <p className="text-[30px] font-bold leading-none tracking-tight text-[#1c1a33]">{open.toLocaleString("en-IN")}</p>
+          <p className="mt-1 text-[11.5px] text-[#a5a3b8]">Open leads</p>
+        </div>
+      </div>
+      <p className="mt-auto flex items-center justify-center gap-1.5 pt-4 text-center text-[12px] font-semibold text-[#3a3852]">
+        {Math.round(onTrack * 100)}% on track · {overdue} overdue
+        <Flame className="size-4 text-[#f29a4a]" aria-hidden />
+      </p>
+      <p className="mt-1 text-center text-[11px] text-[#a5a3b8]">{visits} site visits scheduled</p>
+    </section>
+  );
+}
+
+function MiniCalendar({ leads, today }: { leads: DashLead[]; today: string | null }) {
+  const [offset, setOffset] = useState(0);
+  const base = today ? new Date(`${today}T00:00:00`) : null;
+  const month = base ? new Date(base.getFullYear(), base.getMonth() + offset, 1) : null;
+
+  const busy = useMemo(() => {
+    const set = new Set<string>();
+    for (const lead of leads) {
+      for (const v of lead.siteVisits ?? []) if (v.status === "Scheduled") set.add(v.date);
+      if (lead.recordStatus === "Open" && lead.nextFollowUp) set.add(lead.nextFollowUp.slice(0, 10));
+    }
+    return set;
+  }, [leads]);
+
+  const cells: { key: string; day: number; inMonth: boolean }[] = [];
+  if (month) {
+    const start = new Date(month.getTime() - ((month.getDay() + 6) % 7) * DAY_MS);
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      cells.push({ key: dayKey(d), day: d.getDate(), inMonth: d.getMonth() === month.getMonth() });
+    }
+  }
+
+  return (
+    <section className={`${card} p-5`}>
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={() => setOffset((o) => o - 1)} aria-label="Previous month" className="grid size-7 place-items-center rounded-lg text-[#3a3852] hover:bg-[#f2f0fd]">
+          <ChevronLeft className="size-4" aria-hidden />
+        </button>
+        <p className="text-[14px] font-bold text-[#1c1a33]">{month ? `${MONTHS[month.getMonth()]} ${month.getFullYear()}` : " "}</p>
+        <button type="button" onClick={() => setOffset((o) => o + 1)} aria-label="Next month" className="grid size-7 place-items-center rounded-lg text-[#3a3852] hover:bg-[#f2f0fd]">
+          <ChevronRight className="size-4" aria-hidden />
+        </button>
+      </div>
+      <div className="mt-3 grid grid-cols-7 gap-y-1 text-center">
+        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+          <span key={i} className="pb-1 text-[11px] font-medium text-[#a5a3b8]">{d}</span>
+        ))}
+        {cells.map((c) => {
+          const isToday = c.key === today;
+          return (
+            <span key={c.key} className="grid place-items-center">
+              <span
+                className={`relative grid size-8 place-items-center rounded-full text-[12px] font-semibold ${
+                  isToday ? "bg-[#8b7cf6] text-white shadow-[0_6px_12px_-6px_rgba(124,108,242,0.9)]" : c.inMonth ? "text-[#3a3852]" : "text-[#cfcde0]"
+                }`}
+              >
+                {String(c.day).padStart(2, "0")}
+                {busy.has(c.key) && !isToday && <span className="absolute bottom-0.5 size-1 rounded-full bg-[#8b7cf6]" aria-hidden />}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Upcoming site visits; falls back to upcoming follow-ups when none are scheduled. */
+function EventsCard({ leads, today }: { leads: DashLead[]; today: string | null }) {
+  const events = useMemo(() => {
+    if (!today) return [];
+    const visits = leads.flatMap((lead) =>
+      (lead.siteVisits ?? [])
+        .filter((v) => v.status === "Scheduled" && v.date >= today)
+        .map((v) => ({ id: v.id, title: `${lead.name} · Site visit`, sub: v.project || lead.projectsInterestedIn, date: v.date, time: v.time, leadId: lead.id })),
+    );
+    const list = visits.length
+      ? visits
+      : leads
+          .filter((l) => l.recordStatus === "Open" && l.nextFollowUp && l.nextFollowUp.slice(0, 10) >= today)
+          .map((l) => ({ id: l.id, title: `${l.name} · Follow-up`, sub: l.projectsInterestedIn, date: l.nextFollowUp.slice(0, 10), time: "", leadId: l.id }));
+    return list.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 6);
+  }, [leads, today]);
+
+  const shortDate = (d: string) => {
+    const [y, m, day] = d.split("-").map(Number);
+    return `${day} ${MONTHS[m - 1].slice(0, 3)}${y !== Number(today?.slice(0, 4)) ? ` ${y}` : ""}`;
+  };
+  const shortTime = (t: string) => {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+  };
+
+  return (
+    <section className={`${card} p-5`}>
+      <SectionHead title="Events" href="/site-visits" />
+      <ul className="divide-y divide-[#f0eef8]">
+        {events.map((e) => (
+          <li key={e.id}>
+            <Link href={`/leads?leadId=${encodeURIComponent(e.leadId)}`} className="block py-3 hover:opacity-80">
+              <p className="truncate text-[13px] font-bold text-[#1c1a33]">{e.title}</p>
+              <p className="mt-1 flex items-center gap-3 text-[11px] text-[#a5a3b8]">
+                <span className="inline-flex items-center gap-1"><CalendarDays className="size-3.5" aria-hidden />{shortDate(e.date)}</span>
+                {e.time && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />{shortTime(e.time)}</span>}
+                {e.sub && <span className="truncate">{e.sub}</span>}
+              </p>
+            </Link>
+          </li>
+        ))}
+        {today && events.length === 0 && <li className="py-6 text-center text-[12.5px] text-[#a5a3b8]">No upcoming visits or follow-ups.</li>}
+      </ul>
+    </section>
   );
 }

@@ -20,7 +20,7 @@ export default function ActivitiesPage() {
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Activities" breadcrumb="Overview /" />
 
       <div className="mx-auto w-full max-w-4xl space-y-4 p-4 lg:p-6">

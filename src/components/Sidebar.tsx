@@ -40,16 +40,16 @@ type NavSection = {
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#6d28d9] text-[14px] font-bold text-white shadow-xs">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#8b7cf6] to-[#6a5ae0] text-[15px] font-bold text-white shadow-[0_6px_14px_-4px_rgba(106,90,224,0.6)]">
         R
       </span>
       {!compact && (
         <div className="min-w-0 leading-tight">
-          <span className="block truncate text-[14px] font-semibold tracking-tight text-zinc-900">
+          <span className="block truncate text-[17px] font-bold tracking-tight text-[#1c1a33]">
             Reflex Realty
           </span>
-          <span className="block truncate text-[10px] text-zinc-400">
-            PropDesk
+          <span className="block truncate text-[11px] font-medium text-[#9a98ad]">
+            PropDesk CRM
           </span>
         </div>
       )}
@@ -106,11 +106,11 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[#e5e7eb] bg-[#f8f9fb] transition-all duration-200 lg:flex ${
-        collapsed ? "w-[68px]" : "w-[220px]"
+      className={`sticky top-5 hidden h-[calc(100vh-4.5rem)] shrink-0 flex-col rounded-[22px] bg-white shadow-[0_8px_30px_-12px_rgba(76,61,160,0.18)] transition-all duration-200 lg:flex ${
+        collapsed ? "w-[76px]" : "w-[232px]"
       }`}
     >
-      <div className="flex h-13 items-center justify-between border-b border-[#e5e7eb] px-3.5">
+      <div className={`flex items-center px-5 pb-4 pt-6 ${collapsed ? "justify-center px-0" : "justify-between"}`}>
         <Link href="/" className="min-w-0">
           <Logo compact={collapsed} />
         </Link>
@@ -118,12 +118,12 @@ export function Sidebar() {
 
       <nav
         aria-label="Workspace navigation"
-        className="erino-scroll flex-1 space-y-4 overflow-y-auto px-2 py-3"
+        className="erino-scroll flex-1 space-y-4 overflow-y-auto px-3 pb-3"
       >
         {sections.map((section) => (
           <div key={section.title}>
             {!collapsed && (
-              <p className="mb-1 px-2.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+              <p className="mb-1.5 px-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#b3b1c4]">
                 {section.title}
               </p>
             )}
@@ -137,28 +137,28 @@ export function Sidebar() {
                       href={item.href}
                       title={collapsed ? item.label : undefined}
                       aria-current={active ? "page" : undefined}
-                      className={`group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-colors ${
                         active
-                          ? "bg-[#ede9fe]/80 text-[#5b21b6]"
-                          : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
+                          ? "bg-[#f2f0fd] font-semibold text-[#1c1a33]"
+                          : "font-medium text-[#55536b] hover:bg-[#f7f6fd] hover:text-[#1c1a33]"
                       } ${collapsed ? "justify-center px-0" : ""}`}
                     >
                       {active && (
                         <span
                           aria-hidden
-                          className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r-full bg-[#6d28d9]"
+                          className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#7c6cf2]"
                         />
                       )}
                       <Icon
-                        className={`size-4 shrink-0 ${
-                          active ? "text-[#6d28d9]" : "text-zinc-500 group-hover:text-zinc-800"
+                        className={`size-[18px] shrink-0 ${
+                          active ? "text-[#7c6cf2]" : "text-[#8d8ba3] group-hover:text-[#55536b]"
                         }`}
-                        strokeWidth={1.75}
+                        strokeWidth={1.9}
                         aria-hidden
                       />
                       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                       {!collapsed && item.badge !== undefined && item.badge > 0 && (
-                        <span className="rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                        <span className="rounded-full bg-[#7c6cf2] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
                           {item.badge}
                         </span>
                       )}
@@ -171,11 +171,26 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-[#e5e7eb] p-2">
+      <div className="space-y-2 p-3">
+        {!collapsed && (
+          <div className="rounded-2xl bg-[#efedfc] px-4 py-4 text-center">
+            <p className="text-[13px] font-bold text-[#1c1a33]">Help Center</p>
+            <p className="mt-1 text-[11.5px] leading-snug text-[#77758c]">
+              Have a problem?<br />Message your team.
+            </p>
+            <Link
+              href="/inbox"
+              className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-xl bg-[#8b7cf6] text-[12.5px] font-semibold text-white shadow-[0_8px_16px_-8px_rgba(124,108,242,0.9)] transition-colors hover:bg-[#7c6cf2]"
+            >
+              Send a message
+            </Link>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}
-          className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[12px] font-medium text-zinc-600 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 ${
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+          className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[12px] font-medium text-[#8d8ba3] transition-colors hover:bg-[#f7f6fd] hover:text-[#1c1a33] ${
             collapsed ? "justify-center px-0" : ""
           }`}
         >
@@ -184,7 +199,7 @@ export function Sidebar() {
           ) : (
             <>
               <ChevronsLeft className="size-4" aria-hidden />
-              <span>Collapse Menu</span>
+              <span>Collapse menu</span>
             </>
           )}
         </button>

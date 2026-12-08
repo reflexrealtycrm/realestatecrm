@@ -102,7 +102,7 @@ export default function InboxPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Inbox" breadcrumb="Overview /" />
 
       <div className="grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-12 lg:p-6">

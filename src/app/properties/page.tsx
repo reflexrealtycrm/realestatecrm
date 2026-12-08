@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PropertiesPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex flex-1 flex-col">
       <Topbar title="Properties" breadcrumb="Inventory /" />
       <Suspense fallback={<div className="m-8 h-96 animate-pulse rounded-xl border border-slate-200 bg-white" />}>
         <PropertiesView />
