@@ -106,7 +106,7 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`sticky top-5 hidden h-[calc(100vh-4.5rem)] shrink-0 flex-col rounded-[22px] bg-white shadow-[0_8px_30px_-12px_rgba(76,61,160,0.18)] transition-all duration-200 lg:flex ${
+      className={`sticky top-0 hidden h-screen shrink-0 flex-col bg-white shadow-[4px_0_24px_-16px_rgba(76,61,160,0.25)] transition-all duration-200 lg:flex ${
         collapsed ? "w-[76px]" : "w-[232px]"
       }`}
     >

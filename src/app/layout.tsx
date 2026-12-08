@@ -18,17 +18,17 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const workspace = (
     <LeadsProvider>
-      {/* Lavender backdrop with one rounded "app window" holding the sidebar card and the page. */}
-      <div className={`workspace-backdrop min-h-screen p-0 lg:p-5 ${workspaceFont.className}`}>
-        <div className="flex min-h-screen gap-4 bg-[#f4f3fb]/90 lg:min-h-[calc(100vh-2.5rem)] lg:rounded-[30px] lg:p-4 lg:shadow-[0_30px_80px_-30px_rgba(76,61,160,0.35)] lg:ring-1 lg:ring-white/70 lg:backdrop-blur-xl">
+      {/* Full-screen workspace: sidebar flush to the left edge, page on a soft lavender background. */}
+      <div className={`min-h-screen bg-[#f4f3fb] ${workspaceFont.className}`}>
+        <div className="flex min-h-screen gap-0 lg:gap-6">
           <Suspense
             fallback={
-              <aside className="hidden w-[230px] shrink-0 rounded-[22px] bg-white lg:block" />
+              <aside className="hidden w-[232px] shrink-0 bg-white lg:block" />
             }
           >
             <Sidebar />
           </Suspense>
-          <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+          <main className="flex min-w-0 flex-1 flex-col lg:pr-4">{children}</main>
         </div>
       </div>
     </LeadsProvider>

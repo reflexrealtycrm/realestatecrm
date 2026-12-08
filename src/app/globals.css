@@ -11,16 +11,6 @@
   }
 }
 
-/* Signed-in workspace: soft lavender backdrop behind the rounded app window. */
-.workspace-backdrop {
-  background:
-    radial-gradient(ellipse 60% 50% at 15% 10%, #b9b4ec 0%, transparent 70%),
-    radial-gradient(ellipse 55% 45% at 90% 85%, #e4d4f2 0%, transparent 70%),
-    radial-gradient(ellipse 50% 40% at 85% 5%, #d9d1f5 0%, transparent 70%),
-    linear-gradient(135deg, #c8c3ec 0%, #ddd5f1 50%, #ebe1f4 100%);
-  background-attachment: fixed;
-}
-
 /* Subtle custom scrollbars matching Erino's dense workspace */
 .erino-scroll::-webkit-scrollbar {
   width: 7px;
