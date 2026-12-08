@@ -467,7 +467,7 @@ function LeadCard({
         <p className="flex items-center gap-1.5 truncate">
           <Layers className="size-3 shrink-0 text-zinc-400" />
           <span className="truncate">
-            {lead.source} · {lead.requirementType} ({lead.budgetRange})
+            {[lead.source, lead.requirementType, lead.budgetRange].filter(Boolean).join(" · ")}
           </span>
         </p>
       </div>

@@ -33,7 +33,7 @@ export function LeadsTableView({
   onBulkMoveStage,
   onBulkUpdateOwner,
 }: Props) {
-  const { owners } = useLeadsStore();
+  const { owners, isManager } = useLeadsStore();
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [editingPhoneId, setEditingPhoneId] = useState<string | null>(null);
   const [phoneDraft, setPhoneDraft] = useState("");
@@ -147,6 +147,7 @@ export function LeadsTableView({
             </div>
           )}
 
+          {isManager && (
           <select
             aria-label="Bulk assign owner"
             defaultValue=""
@@ -167,6 +168,7 @@ export function LeadsTableView({
               </option>
             ))}
           </select>
+          )}
 
           <button
             type="button"
@@ -322,7 +324,7 @@ export function LeadsTableView({
                       </form>
                     ) : (
                       <div className="flex items-center justify-between gap-2">
-                        <span>{lead.phone}</span>
+                        <span>{lead.phone || <span className="text-zinc-300">—</span>}</span>
                         <button
                           type="button"
                           onClick={(e) => startPhoneEdit(e, lead)}
@@ -341,6 +343,7 @@ export function LeadsTableView({
 
                   <td className="whitespace-nowrap px-3 py-2.5 text-zinc-800">
                     {lead.source}
+                    {lead.subSource && <span className="block text-[10.5px] text-zinc-400">{lead.subSource}</span>}
                   </td>
 
                   {!compactSplit && (
@@ -355,15 +358,16 @@ export function LeadsTableView({
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
                         <StageBadge stage={lead.stage} />
+                        {lead.statusReason && <span className="mt-0.5 block text-[10.5px] text-zinc-500">{lead.statusReason}</span>}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-zinc-500">
                         {formatDateTime(lead.createdAt)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-zinc-700">
-                        {lead.budgetRange}
+                        {lead.budgetRange || "—"}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-zinc-700">
-                        {lead.buyingTimeline}
+                        {lead.buyingTimeline || "—"}
                       </td>
                     </>
                   )}

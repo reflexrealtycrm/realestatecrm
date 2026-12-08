@@ -8,7 +8,14 @@
     "start": "next start",
     "lint": "eslint",
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-database.mjs",
-    "db:create-staff": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-staff.mjs"
+    "db:create-staff": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-staff.mjs",
+    "db:import-properties": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-properties.mjs",
+    "db:import-leads": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-leads.mjs",
+    "db:import-contacts": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-contacts.mjs",
+    "db:match-leads-contacts": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/match-leads-contacts.mjs",
+    "db:import-requirements": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-requirements.mjs",
+    "db:fill-properties": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/fill-properties.mjs",
+    "db:add-properties": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/add-properties.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.29",

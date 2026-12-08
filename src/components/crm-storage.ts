@@ -2,9 +2,10 @@
 
 import { useState, useSyncExternalStore } from "react";
 
-type CollectionName = "leads" | "integrations" | "calls" | "messages" | "invoices" | "properties";
+type CollectionName = "leads" | "integrations" | "calls" | "messages" | "invoices";
 type Entry = { id: string };
 type Snapshot = { records: Entry[]; revision: number };
+export type StaffRole = "manager" | "sales";
 
 const listeners = new Set<() => void>();
 const snapshots = new Map<CollectionName, Snapshot>();
@@ -12,6 +13,8 @@ const saves = new Map<CollectionName, Promise<void>>();
 const failures = new Set<CollectionName>();
 let staffName = "";
 let staffNames: string[] = [];
+let salesStaffNames: string[] = [];
+let staffRole: StaffRole = "sales";
 let connected = false;
 let saveError = "";
 
@@ -25,7 +28,7 @@ function notify() {
 }
 
 export async function connectCrm() {
-  const names = ["leads", "integrations", "calls", "messages", "invoices", "properties"] as const;
+  const names = ["leads", "integrations", "calls", "messages", "invoices"] as const;
   const responses = await Promise.all(names.map((name) =>
     fetch(`/api/crm/${name}`, { cache: "no-store" }),
   ));
@@ -38,6 +41,8 @@ export async function connectCrm() {
   for (const [index, name] of names.entries()) snapshots.set(name, data[index]);
   staffName = data[0].user;
   staffNames = data[0].staff;
+  salesStaffNames = data[0].salesStaff ?? [];
+  staffRole = data[0].role === "manager" ? "manager" : "sales";
   connected = true;
   notify();
   return true;
@@ -54,6 +59,15 @@ export function canImportBrowserLeads() {
 
 export function getStaffNames() {
   return staffNames;
+}
+
+export function getSalesStaffNames() {
+  return salesStaffNames;
+}
+
+/** UI hint only: the server enforces what each role may see and save. */
+export function getStaffRole(): StaffRole {
+  return staffRole;
 }
 
 export function getStaffName() {

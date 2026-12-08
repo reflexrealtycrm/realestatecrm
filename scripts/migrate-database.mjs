@@ -1,5 +1,8 @@
 import { getMigrations } from "better-auth/db/migration";
 import { getServerServices } from "../src/server/auth.mjs";
+import { PROPERTIES_SCHEMA_SQL } from "../src/server/properties-schema.mjs";
+import { CONTACTS_SCHEMA_SQL } from "../src/server/contacts-schema.mjs";
+import { REQUIREMENTS_SCHEMA_SQL } from "../src/server/requirements-schema.mjs";
 
 let pool;
 try {
@@ -12,6 +15,9 @@ try {
     await client.query("SELECT pg_advisory_xact_lock(614975389)");
     const migrations = await getMigrations(services.auth.options);
     await migrations.runMigrations();
+    // Staff created before roles existed keep full access: make them managers once.
+    // New staff get "sales" from the auth config unless create-staff says otherwise.
+    await client.query(`UPDATE propdesk_user SET role = 'manager' WHERE role IS NULL`);
     await client.query(`
       CREATE SCHEMA IF NOT EXISTS propdesk;
       CREATE TABLE IF NOT EXISTS propdesk.collections (
@@ -28,6 +34,9 @@ try {
       VALUES ('leads'), ('integrations'), ('calls'), ('messages'), ('invoices'), ('properties')
       ON CONFLICT (name) DO NOTHING;
     `);
+    await client.query(PROPERTIES_SCHEMA_SQL);
+    await client.query(CONTACTS_SCHEMA_SQL);
+    await client.query(REQUIREMENTS_SCHEMA_SQL);
     await client.query("COMMIT");
     console.log("CRM and staff authentication tables are ready.");
   } catch (error) {

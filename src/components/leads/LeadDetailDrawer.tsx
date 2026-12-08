@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LinkedProperties } from "@/components/properties/LinkedProperties";
+import { LeadContactCard } from "@/components/contacts/LeadContactCard";
 import {
   Activity,
   ArrowRight,
@@ -44,11 +45,13 @@ import {
 import { formatDateTime, formatTimelineGroup, getInitials } from "@/lib/format";
 import { useLeadsStore } from "../LeadsProvider";
 import { LeadNotesTab } from "./LeadNotesTab";
+import { LeadSiteVisitsTab } from "./LeadSiteVisitsTab";
 
 export type DetailTab =
   | "Activities"
   | "Notes"
   | "Tasks"
+  | "Visits"
   | "Files"
   | "AI Insights"
   | "Details";
@@ -72,6 +75,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
     deleteLead,
     currentUser,
     owners,
+    isManager,
   } = useLeadsStore();
 
   const [tab, setTab] = useState<DetailTab>("Details");
@@ -299,18 +303,20 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                   <StickyNote className="size-3.5 text-[#6d28d9]" />
                   Add Note / Extra Info
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    deleteLead(lead.id);
-                    onClose();
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="size-3.5" />
-                  Delete Lead
-                </button>
+                {isManager && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      deleteLead(lead.id);
+                      onClose();
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="size-3.5" />
+                    Delete Lead
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -376,6 +382,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
           />
         </dl>
 
+        <LeadContactCard lead={lead} />
         <LinkedProperties leadId={lead.id} />
 
         {/* Action Buttons Bar matching Image 1 & 7 */}
@@ -402,9 +409,10 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    logQuickAction("site_visit", "Site visit update & buyer feedback")
-                  }
+                  onClick={() => {
+                    setActivityMenuOpen(false);
+                    setTab("Visits");
+                  }}
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-50"
                 >
                   <Building2 className="size-3.5 text-emerald-600" />
@@ -506,6 +514,11 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
             { id: "Activities", icon: Activity },
             { id: "Notes", icon: StickyNote, count: lead.notes.length },
             { id: "Tasks", icon: CheckCircle2, count: openTasks, alert: openTasks > 0 },
+            {
+              id: "Visits",
+              icon: Building2,
+              count: (lead.siteVisits ?? []).filter((v) => v.status === "Scheduled").length,
+            },
             { id: "Files", icon: Paperclip, count: lead.files.length },
             { id: "AI Insights", icon: Sparkles },
             { id: "Details", icon: FileText },
@@ -596,6 +609,8 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
         )}
 
         {tab === "Notes" && <LeadNotesTab lead={lead} />}
+
+        {tab === "Visits" && <LeadSiteVisitsTab key={lead.id} lead={lead} />}
 
         {tab === "Tasks" && (
           <div className="space-y-4">
@@ -775,10 +790,11 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
               </div>
               <p className="mt-2 text-[12px] leading-relaxed text-zinc-700">
                 <strong>{lead.name}</strong> is currently in{" "}
-                <strong>{lead.stage}</strong> for{" "}
-                <strong>{lead.projectsInterestedIn}</strong> ({lead.requirementType},{" "}
-                {lead.budgetRange}) with a{" "}
-                <strong>{lead.buyingTimeline.toLowerCase()}</strong> buying timeline.
+                <strong>{lead.stage}</strong>
+                {lead.statusReason && <> ({lead.statusReason})</>}
+                {lead.projectsInterestedIn && <> for <strong>{lead.projectsInterestedIn}</strong></>}
+                {[lead.requirementType, lead.budgetRange].some(Boolean) && <> ({[lead.requirementType, lead.budgetRange].filter(Boolean).join(", ")})</>}
+                {lead.buyingTimeline && <> with a <strong>{lead.buyingTimeline.toLowerCase()}</strong> buying timeline</>}.
               </p>
               {lead.notes[0] && (
                 <div className="mt-2.5 rounded-md border border-[#e5e7eb] bg-white p-2.5 text-[11.5px] text-zinc-600">
@@ -838,6 +854,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                   <SelectDetailRow
                     label="Owner"
                     value={lead.owner}
+                    disabled={!isManager}
                     options={owners}
                     onChange={(val) =>
                       updateLeadFields(lead.id, { owner: val })
@@ -1140,11 +1157,13 @@ function SelectDetailRow({
   value,
   options,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: string;
   options: readonly string[];
   onChange: (val: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2">
@@ -1152,8 +1171,11 @@ function SelectDetailRow({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="max-w-[220px] truncate rounded border border-transparent bg-transparent px-1.5 py-0.5 text-right font-medium text-zinc-900 hover:border-[#e5e7eb] focus:border-[#6d28d9] focus:bg-white focus:outline-none"
+        disabled={disabled}
+        title={disabled ? "Only a manager can reassign leads" : undefined}
+        className="max-w-[220px] truncate rounded border border-transparent bg-transparent px-1.5 py-0.5 text-right font-medium text-zinc-900 hover:border-[#e5e7eb] focus:border-[#6d28d9] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:hover:border-transparent"
       >
+        {!options.includes(value) && <option value={value}>{value || "Not set"}</option>}
         {options.map((opt) => (
           <option key={opt} value={opt}>
             {opt}

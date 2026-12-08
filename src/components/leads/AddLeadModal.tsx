@@ -3,6 +3,7 @@
 import { useLayoutEffect, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import {
+  AUTO_ASSIGN,
   BUDGET_RANGES,
   BUYING_TIMELINES,
   LEAD_SOURCES,
@@ -21,14 +22,14 @@ type Props = {
 };
 
 export function AddLeadModal({ onCreate, onClose }: Props) {
-  const { currentUser, isDemo, owners } = useLeadsStore();
+  const { currentUser, isManager, owners } = useLeadsStore();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("Mumbai");
   const [source, setSource] = useState<LeadSource>("Google Ads");
   const [stage, setStage] = useState<LeadStage>("New Lead");
-  const [owner, setOwner] = useState(isDemo ? owners[0] : currentUser);
+  const [owner, setOwner] = useState(isManager ? AUTO_ASSIGN : currentUser);
   const [projectsInterestedIn, setProjectsInterestedIn] = useState<string>(PROJECTS[0]);
   const [budgetRange, setBudgetRange] = useState<BudgetRange>("50L-1CR");
   const [buyingTimeline, setBuyingTimeline] = useState<BuyingTimeline>("Within this month");
@@ -163,9 +164,11 @@ export function AddLeadModal({ onCreate, onClose }: Props) {
               <select
                 value={owner}
                 onChange={(e) => setOwner(e.target.value)}
-                className={inputCls}
+                disabled={!isManager}
+                title={isManager ? undefined : "Leads you add are assigned to you"}
+                className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-70`}
               >
-                {owners.map((o) => (
+                {(isManager ? [AUTO_ASSIGN, ...owners] : [currentUser]).map((o) => (
                   <option key={o} value={o}>
                     {o}
                   </option>

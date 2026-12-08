@@ -2,130 +2,161 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { useLeadsStore } from "@/components/LeadsProvider";
 import { PROJECTS } from "@/lib/data";
-import { formatINRShort } from "@/lib/format";
+import { formatDateTime, formatINRShort } from "@/lib/format";
 import {
-  AMENITIES,
+  AREA_UNITS,
+  EMPTY_PROPERTY,
   FACINGS,
+  FURNISHINGS,
+  GST_OPTIONS,
+  PARKING_OPTIONS,
+  PROPERTY_CATEGORIES,
+  PROPERTY_FOR,
   PROPERTY_STATUSES,
-  PROPERTY_TYPES,
-  hasBedrooms,
-  type Property,
-  type PropertyStatus,
-  type PropertyType,
+  SUB_TYPES,
+  validatePropertyInput,
+  type PropertyCategory,
+  type PropertyInput,
+  type PropertyRecord,
 } from "@/lib/properties";
+import { createProperty, updateProperty } from "./api";
 
 const inputClass =
-  "h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-500/15 aria-[invalid=true]:border-red-400";
+  "h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-500/15";
 
-function Field({ label, htmlFor, error, hint, children, className = "" }: {
-  label: string;
-  htmlFor: string;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
+/** Form state keeps every value as a string so fields can be empty while typing. */
+type Draft = Record<keyof PropertyInput, string>;
+
+function toDraft(p: PropertyInput): Draft {
+  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === null ? "" : String(v)])) as Draft;
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className={className}>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-[12.5px] font-medium text-slate-700">{label}</label>
-      {children}
-      {error ? (
-        <p id={`${htmlFor}-error`} className="mt-1 text-[12px] text-red-600">{error}</p>
-      ) : hint ? (
-        <p className="mt-1 text-[12px] text-slate-400">{hint}</p>
-      ) : null}
+    <section className="space-y-3">
+      <h3 className="border-b border-slate-100 pb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-3">{children}</div>
+    </section>
+  );
+}
+
+type FieldProps = {
+  name: keyof PropertyInput;
+  label: string;
+  draft: Draft;
+  set: (name: keyof PropertyInput, value: string) => void;
+  span?: 1 | 2 | 3;
+  hint?: string;
+};
+
+function TextField({ name, label, draft, set, span = 1, hint, type = "text", placeholder, list }: FieldProps & {
+  type?: string;
+  placeholder?: string;
+  list?: string;
+}) {
+  const id = `pf-${name}`;
+  return (
+    <div className={span === 3 ? "sm:col-span-3" : span === 2 ? "sm:col-span-2" : ""}>
+      <label htmlFor={id} className="mb-1 block text-[12.5px] font-medium text-slate-700">{label}</label>
+      <input
+        id={id}
+        type={type}
+        list={list}
+        min={type === "number" ? 0 : undefined}
+        inputMode={type === "number" ? "numeric" : type === "tel" ? "tel" : undefined}
+        value={draft[name]}
+        onChange={(e) => set(name, e.target.value)}
+        placeholder={placeholder}
+        className={inputClass}
+      />
+      {hint && <p className="mt-1 text-[11.5px] text-slate-400">{hint}</p>}
     </div>
   );
 }
 
-/** Builds a short code like "SKY-1203" from the project name and unit. */
-function suggestCode(project: string, unit: string) {
-  const prefix = project.replace(/[^A-Za-z ]/g, "").split(/\s+/).filter(Boolean).slice(0, 3).map((w) => w[0]).join("").toUpperCase() || "PRP";
-  const digits = unit.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(-6);
-  return digits ? `${prefix}-${digits}` : prefix;
+function SelectField({ name, label, draft, set, options, span = 1 }: FieldProps & { options: readonly (string | number)[] }) {
+  const id = `pf-${name}`;
+  const value = draft[name];
+  return (
+    <div className={span === 3 ? "sm:col-span-3" : span === 2 ? "sm:col-span-2" : ""}>
+      <label htmlFor={id} className="mb-1 block text-[12.5px] font-medium text-slate-700">{label}</label>
+      <select id={id} value={value} onChange={(e) => set(name, e.target.value)} className={inputClass}>
+        <option value="">—</option>
+        {value && !options.map(String).includes(value) && <option value={value}>{value}</option>}
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </div>
+  );
 }
 
-export function PropertyFormModal({ initial, onCancel, onSave }: {
-  initial?: Property;
+function TextArea({ name, label, draft, set, hint }: FieldProps) {
+  const id = `pf-${name}`;
+  return (
+    <div className="sm:col-span-3">
+      <label htmlFor={id} className="mb-1 block text-[12.5px] font-medium text-slate-700">{label}</label>
+      <textarea id={id} rows={3} value={draft[name]} onChange={(e) => set(name, e.target.value)} className={`${inputClass} h-auto py-2`} />
+      {hint && <p className="mt-1 text-[11.5px] text-slate-400">{hint}</p>}
+    </div>
+  );
+}
+
+export function PropertyFormModal({ initial, onCancel, onSaved }: {
+  initial?: PropertyRecord;
   onCancel: () => void;
-  onSave: (property: Property) => void;
+  onSaved: (property: PropertyRecord) => void;
 }) {
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [project, setProject] = useState(initial?.project ?? PROJECTS[0]);
-  const [type, setType] = useState<PropertyType>(initial?.type ?? "Apartment");
-  const [status, setStatus] = useState<PropertyStatus>(initial?.status ?? "Available");
-  const [bhk, setBhk] = useState(String(initial?.bhk ?? 2));
-  const [area, setArea] = useState(initial ? String(initial.areaSqft) : "");
-  const [price, setPrice] = useState(initial ? String(initial.price) : "");
-  const [unit, setUnit] = useState(initial?.unit ?? "");
-  const [code, setCode] = useState(initial?.code ?? "");
-  const [floor, setFloor] = useState(initial?.floor ?? "");
-  const [facing, setFacing] = useState(initial?.facing ?? "East");
-  const [location, setLocation] = useState(initial?.location ?? "");
-  const [amenities, setAmenities] = useState<string[]>(initial?.amenities ?? []);
-  const [description, setDescription] = useState(initial?.description ?? "");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { owners } = useLeadsStore();
+  const [draft, setDraft] = useState<Draft>(() => toDraft(initial ?? EMPTY_PROPERTY));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !saving) onCancel(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, [onCancel, saving]);
 
-  const withBedrooms = hasBedrooms(type);
-  const priceNumber = Number(price);
-  const areaNumber = Number(area);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const next: Record<string, string> = {};
-    if (!title.trim()) next.title = "Enter a title.";
-    if (!project.trim()) next.project = "Enter the project name.";
-    if (!(areaNumber > 0)) next.area = "Enter the area in sq ft.";
-    if (!(priceNumber > 0)) next.price = "Enter the price in rupees.";
-    if (withBedrooms && !(Number(bhk) >= 1)) next.bhk = "Choose the number of bedrooms.";
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-
-    onSave({
-      id: initial?.id ?? crypto.randomUUID(),
-      code: code.trim() || suggestCode(project, unit),
-      title: title.trim(),
-      project: project.trim(),
-      type,
-      status,
-      bhk: withBedrooms ? Number(bhk) : 0,
-      areaSqft: Math.round(areaNumber),
-      price: Math.round(priceNumber),
-      unit: unit.trim(),
-      floor: type === "Plot" ? "" : floor.trim(),
-      facing,
-      location: location.trim(),
-      amenities,
-      description: description.trim(),
-      interestedLeadIds: initial?.interestedLeadIds ?? [],
-      updatedAt: new Date().toISOString().slice(0, 10),
-    });
-  }
-
-  // Hide a field's error as soon as the user edits it; it is re-checked on submit.
-  function clearError(key: string) {
-    setErrors((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
+  function set(name: keyof PropertyInput, value: string) {
+    setDraft((d) => {
+      const next = { ...d, [name]: value };
+      if (name === "category") {
+        const subTypes = value ? SUB_TYPES[value as PropertyCategory] : [];
+        if (!subTypes.includes(next.subType)) next.subType = subTypes[0] ?? "";
+      }
       return next;
     });
+    setError("");
   }
 
-  const invalid = (key: string) => ({
-    "aria-invalid": Boolean(errors[key]),
-    "aria-describedby": errors[key] ? `pf-${key}-error` : undefined,
-  });
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = validatePropertyInput(draft);
+    if (!parsed.ok) {
+      setError(parsed.error);
+      return;
+    }
+    setSaving(true);
+    try {
+      onSaved(initial
+        ? await updateProperty(initial.id, { property: parsed.value })
+        : await createProperty(parsed.value));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the property.");
+      setSaving(false);
+    }
+  }
+
+  const f = { draft, set };
+  const category = draft.category as PropertyCategory | "";
+  const price = Number(draft.price);
+  const rent = Number(draft.expectedRent);
+  const area = Number(draft.areaSqft);
+  const unit = draft.plotAreaUnit || "Sq. Ft.";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={() => !saving && onCancel()}>
       <form
         role="dialog"
         aria-modal="true"
@@ -133,134 +164,96 @@ export function PropertyFormModal({ initial, onCancel, onSave }: {
         onSubmit={handleSubmit}
         onMouseDown={(e) => e.stopPropagation()}
         noValidate
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+        className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
             <h2 id="property-form-title" className="text-[16px] font-semibold text-slate-900">
-              {initial ? "Edit property" : "Add property"}
+              {initial ? `Edit property · ${initial.propertyCode}` : "Add property"}
             </h2>
-            <p className="text-[12.5px] text-slate-500">Details buyers and your team will see.</p>
+            <p className="text-[12.5px] text-slate-500">Only a property name or a location is required. The Property ID is given automatically.</p>
           </div>
-          <button type="button" onClick={onCancel} aria-label="Close" className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <button type="button" onClick={onCancel} disabled={saving} aria-label="Close" className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
             <X className="size-4" aria-hidden />
           </button>
         </div>
 
         <div className="erino-scroll flex-1 space-y-6 overflow-y-auto px-6 py-5">
-          <fieldset>
-            <legend className="mb-2 text-[12.5px] font-medium text-slate-700">Property type</legend>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {PROPERTY_TYPES.map((t) => (
-                <label
-                  key={t}
-                  className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-blue-500/30 ${
-                    type === t ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-600 hover:border-slate-300"
-                  }`}
-                >
-                  <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} className="sr-only" />
-                  {t}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <Section title="Basic info">
+            <SelectField name="propertyFor" label="Property for" options={PROPERTY_FOR} {...f} />
+            <SelectField name="category" label="Category" options={PROPERTY_CATEGORIES} {...f} />
+            <SelectField name="subType" label="Property sub type" options={category ? SUB_TYPES[category] : []} {...f} />
+            <TextField name="title" label="Property name" placeholder="e.g. Sea-facing 3 BHK" span={2} {...f} />
+            <SelectField name="status" label="Property status" options={PROPERTY_STATUSES} {...f} />
+            <TextField name="project" label="Project name" list="pf-projects" span={2} {...f} />
+            <SelectField name="assignedTo" label="Assigned to" options={owners} {...f} />
+          </Section>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Title" htmlFor="pf-title" error={errors.title} className="sm:col-span-2">
-              <input id="pf-title" autoFocus value={title} onChange={(e) => { setTitle(e.target.value); clearError("title"); }} placeholder="e.g. 3 BHK with city view" className={inputClass} {...invalid("title")} />
-            </Field>
-            <Field label="Project" htmlFor="pf-project" error={errors.project}>
-              <input id="pf-project" list="pf-projects" value={project} onChange={(e) => { setProject(e.target.value); clearError("project"); }} className={inputClass} {...invalid("project")} />
-              <datalist id="pf-projects">
-                {PROJECTS.map((p) => <option key={p} value={p} />)}
-              </datalist>
-            </Field>
-            <Field label="Location" htmlFor="pf-location">
-              <input id="pf-location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Baner, Pune" className={inputClass} />
-            </Field>
-            <Field label={type === "Plot" ? "Plot number" : "Tower / unit"} htmlFor="pf-unit">
-              <input id="pf-unit" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={type === "Plot" ? "e.g. Plot 27" : "e.g. Tower A · 1203"} className={inputClass} />
-            </Field>
-            <Field label="Unit code" htmlFor="pf-code" hint={code ? undefined : `Auto: ${suggestCode(project, unit)}`}>
-              <input id="pf-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Leave blank to auto-generate" className={`${inputClass} font-mono`} />
-            </Field>
-          </div>
+          <Section title="Size & layout">
+            <SelectField name="bhk" label="Total bedrooms" options={[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8]} {...f} />
+            <TextField name="bathrooms" label="Total bathrooms" type="number" {...f} />
+            <SelectField name="plotAreaUnit" label="Plot unit of area" options={AREA_UNITS} {...f} />
+            <TextField name="areaSqft" label={`Saleable / built-up area (${unit})`} type="number" {...f} />
+            <TextField name="carpetAreaSqft" label={`Carpet area (${unit})`} type="number" {...f} />
+            <TextField name="terraceArea" label={`Terrace area (${unit})`} type="number" {...f} />
+            <TextField name="building" label="Building / plot" {...f} />
+            <TextField name="wing" label="Wing" {...f} />
+            <TextField name="unitNumber" label="Unit no." {...f} />
+            <TextField name="floorNumber" label="Floor" {...f} />
+            <TextField name="totalFloors" label="No. of floors" type="number" {...f} />
+            <SelectField name="facing" label="Facing" options={FACINGS} {...f} />
+            <SelectField name="furnishing" label="Furnishings" options={FURNISHINGS} {...f} />
+            <SelectField name="parking" label="Parking" options={PARKING_OPTIONS} {...f} />
+            <TextField name="carParkings" label="No. of car parkings" type="number" {...f} />
+          </Section>
 
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {withBedrooms && (
-              <Field label="Bedrooms" htmlFor="pf-bhk" error={errors.bhk}>
-                <select id="pf-bhk" value={bhk} onChange={(e) => setBhk(e.target.value)} className={inputClass}>
-                  {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} BHK</option>)}
-                </select>
-              </Field>
-            )}
-            <Field label={type === "Plot" || type === "Villa" ? "Plot area (sq ft)" : "Carpet area (sq ft)"} htmlFor="pf-area" error={errors.area}>
-              <input id="pf-area" type="number" min={1} inputMode="numeric" value={area} onChange={(e) => { setArea(e.target.value); clearError("area"); }} placeholder="1200" className={inputClass} {...invalid("area")} />
-            </Field>
-            {type !== "Plot" && (
-              <Field label="Floor" htmlFor="pf-floor">
-                <input id="pf-floor" value={floor} onChange={(e) => setFloor(e.target.value)} placeholder="12 of 22" className={inputClass} />
-              </Field>
-            )}
-            <Field label="Facing" htmlFor="pf-facing">
-              <select id="pf-facing" value={facing} onChange={(e) => setFacing(e.target.value)} className={inputClass}>
-                {FACINGS.map((f) => <option key={f}>{f}</option>)}
-              </select>
-            </Field>
-          </div>
+          <Section title="Price">
+            <TextField name="price" label="Expected price (₹)" type="number" hint={price > 0 ? `${formatINRShort(price)}${area > 0 ? ` · ₹${Math.round(price / area).toLocaleString("en-IN")} / ${unit}` : ""}` : undefined} {...f} />
+            <TextField name="expectedRent" label="Expected rent (₹ / month)" type="number" hint={rent > 0 ? formatINRShort(rent) : undefined} {...f} />
+            <SelectField name="gst" label="GST" options={GST_OPTIONS} {...f} />
+          </Section>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field
-              label="Price (₹)"
-              htmlFor="pf-price"
-              error={errors.price}
-              hint={priceNumber > 0 ? `${formatINRShort(priceNumber)}${areaNumber > 0 ? ` · ₹${Math.round(priceNumber / areaNumber).toLocaleString("en-IN")}/sq ft` : ""}` : undefined}
-            >
-              <input id="pf-price" type="number" min={1} inputMode="numeric" value={price} onChange={(e) => { setPrice(e.target.value); clearError("price"); }} placeholder="14500000" className={inputClass} {...invalid("price")} />
-            </Field>
-            <Field label="Status" htmlFor="pf-status">
-              <select id="pf-status" value={status} onChange={(e) => setStatus(e.target.value as PropertyStatus)} className={inputClass}>
-                {PROPERTY_STATUSES.map((s) => <option key={s}>{s}</option>)}
-              </select>
-            </Field>
-          </div>
+          <Section title="Location">
+            <TextField name="street" label="Street" span={2} {...f} />
+            <TextField name="landmark" label="Landmark" {...f} />
+            <TextField name="locality" label="Locality / street" {...f} />
+            <TextField name="areaName" label="Area" {...f} />
+            <TextField name="city" label="City" {...f} />
+            <TextField name="state" label="State" {...f} />
+            <TextField name="country" label="Country" {...f} />
+            <TextField name="location" label="Full address" span={3} hint="Older imported properties keep their address here." {...f} />
+          </Section>
 
-          <fieldset>
-            <legend className="mb-2 text-[12.5px] font-medium text-slate-700">Amenities</legend>
-            <div className="flex flex-wrap gap-2">
-              {AMENITIES.map((a) => {
-                const on = amenities.includes(a);
-                return (
-                  <label
-                    key={a}
-                    className={`cursor-pointer rounded-full border px-3 py-1 text-[12.5px] transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-blue-500/30 ${
-                      on ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      onChange={() => setAmenities((prev) => (on ? prev.filter((x) => x !== a) : [...prev, a]))}
-                      className="sr-only"
-                    />
-                    {a}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <Section title="Owner & broker">
+            <TextField name="ownerId" label="Owner ID" {...f} />
+            <TextField name="ownerMobile" label="Owner mobile" type="tel" placeholder="+91 98765 43210" {...f} />
+            <TextField name="ownerEmail" label="Owner email ID" type="email" {...f} />
+            <TextField name="sourceChannel" label="Source channel" {...f} />
+            <TextField name="brokerFirstName" label="Broker first name" {...f} />
+            <TextField name="brokerMobile" label="Broker mobile" type="tel" {...f} />
+          </Section>
 
-          <Field label="Description" htmlFor="pf-description">
-            <textarea id="pf-description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Highlights, view, condition…" className={`${inputClass} h-auto py-2`} />
-          </Field>
+          <Section title="Comments">
+            <TextArea name="internalComments" label="Internal comments" hint="Private: only your team sees these." {...f} />
+            <TextArea name="description" label="External comments" hint="Public: can be shown on your website later." {...f} />
+          </Section>
+
+          {initial && (
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-[12px] text-slate-500">
+              Created {formatDateTime(initial.createdAt)}{initial.createdBy ? ` by ${initial.createdBy}` : ""} · Last updated{" "}
+              {formatDateTime(initial.updatedAt)}{initial.updatedBy ? ` by ${initial.updatedBy}` : ""}
+            </p>
+          )}
+          <datalist id="pf-projects">{PROJECTS.map((p) => <option key={p} value={p} />)}</datalist>
         </div>
 
+        {error && <p role="alert" className="border-t border-red-100 bg-red-50 px-6 py-2 text-[12.5px] text-red-700">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/60 px-6 py-3.5">
-          <button type="button" onClick={onCancel} className="h-9 rounded-lg border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">
+          <button type="button" onClick={onCancel} disabled={saving} className="h-9 rounded-lg border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
             Cancel
           </button>
-          <button type="submit" className="h-9 rounded-lg bg-blue-600 px-4 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700">
-            {initial ? "Save changes" : "Add property"}
+          <button type="submit" disabled={saving} className="h-9 rounded-lg bg-blue-600 px-4 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 disabled:opacity-60">
+            {saving ? "Saving…" : initial ? "Save changes" : "Add property"}
           </button>
         </div>
       </form>

@@ -7,6 +7,7 @@ import {
   Activity,
   BarChart3,
   Building2,
+  CalendarClock,
   CheckSquare,
   ChevronsLeft,
   ChevronsRight,
@@ -17,6 +18,8 @@ import {
   LayoutDashboard,
   PhoneCall,
   Plug,
+  Contact,
+  ClipboardList,
   StickyNote,
   type LucideIcon,
 } from "lucide-react";
@@ -57,7 +60,11 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 export function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
-  const { openTasksCount } = useLeadsStore();
+  const { openTasksCount, leads } = useLeadsStore();
+  const upcomingVisits = leads.reduce(
+    (sum, lead) => sum + (lead.siteVisits ?? []).filter((v) => v.status === "Scheduled").length,
+    0,
+  );
 
   const sections: NavSection[] = [
     {
@@ -75,7 +82,12 @@ export function Sidebar() {
     },
     {
       title: "Pipelines",
-      items: [{ label: "Leads", href: "/leads", icon: GitBranch }],
+      items: [
+        { label: "Leads", href: "/leads", icon: GitBranch },
+        { label: "Contacts", href: "/contacts", icon: Contact },
+        { label: "Requirements", href: "/requirements", icon: ClipboardList },
+        { label: "Site Visits", href: "/site-visits", icon: CalendarClock, badge: upcomingVisits },
+      ],
     },
     {
       title: "Applications",

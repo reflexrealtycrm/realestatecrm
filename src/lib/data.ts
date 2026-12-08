@@ -26,6 +26,7 @@ export const LEAD_SOURCES = [
   "Channel Partner",
   "Website",
   "Walk-in",
+  "Direct",
 ] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
@@ -129,6 +130,28 @@ export type LeadFile = {
 
 export type FollowUpState = "Overdue" | "Today" | "Upcoming" | "None";
 
+export const SITE_VISIT_STATUSES = ["Scheduled", "Completed", "No-show", "Cancelled"] as const;
+export type SiteVisitStatus = (typeof SITE_VISIT_STATUSES)[number];
+
+export type SiteVisit = {
+  id: string;
+  /** yyyy-mm-dd */
+  date: string;
+  /** HH:mm, 24-hour */
+  time: string;
+  project: string;
+  assignee: string;
+  status: SiteVisitStatus;
+  notes?: string;
+  feedback?: string;
+  createdBy: string;
+  createdAt: string;
+  completedAt?: string;
+};
+
+/** Owner choice in the add-lead form that hands the lead to the least busy salesperson. */
+export const AUTO_ASSIGN = "Auto-assign (least busy)";
+
 export type Lead = {
   id: string;
   name: string;
@@ -146,9 +169,10 @@ export type Lead = {
   followUpLabel: string;
   nextFollowUp: string;
   projectsInterestedIn: string;
-  budgetRange: BudgetRange;
+  /** Blank for imported leads whose budget is unknown. */
+  budgetRange: BudgetRange | "";
   budgetAmount: number;
-  buyingTimeline: BuyingTimeline;
+  buyingTimeline: BuyingTimeline | "";
   authority: string;
   requirementType: string;
   channelPartner: string;
@@ -160,6 +184,15 @@ export type Lead = {
   activities: LeadActivity[];
   tasks: LeadTask[];
   files: LeadFile[];
+  /** Added later; older leads have no visits stored. */
+  siteVisits?: SiteVisit[];
+  /** Leadrat import: sub source and status reason (e.g. "Not Answered"). */
+  subSource?: string;
+  statusReason?: string;
+  /** Client Code of the linked contact (Contacts page). */
+  contactCode?: string;
+  /** Same-name contacts staff can choose from when the match was unsure. */
+  possibleContactCodes?: string[];
 };
 
 export type StageMeta = {

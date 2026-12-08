@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { canImportBrowserLeads, connectCrm, flushCrmSaves, updateCrmRecords, useCrmSaveError } from "./crm-storage";
 import type { Lead } from "@/lib/data";
 import { RealtyBackdrop } from "./RealtyBackdrop";
 
 const LEGACY_LEADS_KEY = "propdesk_erino_leads_v1";
+
+// Lets the top bar's profile menu sign the user out.
+const SignOutContext = createContext<(() => void) | null>(null);
+export const useSignOut = () => useContext(SignOutContext);
 
 export function CrmAccess({ children, databaseConfigured = true }: { children: ReactNode; databaseConfigured?: boolean }) {
   const [status, setStatus] = useState<"loading" | "signed-out" | "ready" | "unavailable">("loading");
@@ -89,20 +93,32 @@ export function CrmAccess({ children, databaseConfigured = true }: { children: R
   if (status === "ready") {
     return (
       <>
-        <div className="flex flex-wrap items-center justify-end gap-3 border-b bg-white px-4 py-2 text-xs">
-          {browserLeads.length > 0 && (
+        {browserLeads.length > 0 && (
+          <div className="flex flex-wrap items-center justify-end gap-3 border-b bg-white px-4 py-2 text-xs">
             <button className="text-violet-800 underline" type="button" onClick={() => {
               updateCrmRecords<Lead>("leads", (leads) => leads.length ? leads : browserLeads);
               setBrowserLeads([]);
             }}>
               Import {browserLeads.length} leads from this browser
             </button>
-          )}
-          <button className="text-zinc-700 underline" type="button" onClick={signOut}>Sign out</button>
-        </div>
+          </div>
+        )}
         {(saveError || error) && <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-800">{saveError || error}</p>}
-        {children}
+        <SignOutContext.Provider value={signOut}>{children}</SignOutContext.Provider>
       </>
+    );
+  }
+
+  // While the saved session is being checked, show a neutral loader instead of the
+  // sign-in screen, so signed-in staff don't see the login page flash on refresh.
+  if (status === "loading") {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#f6f7f9]" role="status" aria-live="polite">
+        <div className="flex flex-col items-center gap-3">
+          <span className="size-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" aria-hidden />
+          <span className="text-[13px] text-zinc-500">Loading CRM…</span>
+        </div>
+      </div>
     );
   }
 
@@ -124,7 +140,6 @@ export function CrmAccess({ children, databaseConfigured = true }: { children: R
         <p className="realty-eyebrow">REFLEX REALTY CRM</p>
         <h2 id="realty-login-title">Welcome back</h2>
         <p className="realty-login-intro">Your properties. Your people. All in one place.</p>
-        {status === "loading" && <p className="mt-3 text-sm">Loading CRM…</p>}
         {status === "unavailable" && (
           <div className="mt-3 text-sm">
             <p>Could not load the CRM database.</p>

@@ -1,183 +1,253 @@
-import { PROJECTS } from "./data";
+// Property inventory types and rules shared by the API and the UI.
 
-export const PROPERTY_TYPES = ["Apartment", "Villa", "Plot", "Commercial"] as const;
-export type PropertyType = (typeof PROPERTY_TYPES)[number];
+export const PROPERTY_CATEGORIES = ["Residential", "Commercial", "Agricultural"] as const;
+export type PropertyCategory = (typeof PROPERTY_CATEGORIES)[number];
 
-export const PROPERTY_STATUSES = ["Available", "On Hold", "Booked", "Sold"] as const;
+export const SUB_TYPES: Record<PropertyCategory, readonly string[]> = {
+  Residential: ["Flat", "Villa", "Row Villa", "Independent House", "Penthouse", "Studio", "Plot"],
+  Commercial: ["Office Space", "Shop", "Showroom", "Complete Building", "Basement", "Industrial Space", "Warehouse", "Plot"],
+  Agricultural: ["Farm Land", "Farm House"],
+};
+
+export const PROPERTY_STATUSES = ["Active", "Inactive", "Sold"] as const;
 export type PropertyStatus = (typeof PROPERTY_STATUSES)[number];
 
+export const PROPERTY_FOR = ["Sale", "Rent", "Both"] as const;
+export type PropertyFor = (typeof PROPERTY_FOR)[number];
+
+export const GST_OPTIONS = ["Inclusive", "Exclusive"] as const;
+export type GstOption = (typeof GST_OPTIONS)[number];
+
 export const FACINGS = ["East", "West", "North", "South", "North-East", "North-West", "South-East", "South-West"] as const;
+export const FURNISHINGS = ["Unfurnished", "Semi-Furnished", "Fully Furnished"] as const;
+export const PARKING_OPTIONS = ["None", "Covered", "Open", "Covered + Open"] as const;
+export const AREA_UNITS = ["Sq. Ft.", "Sq. Yd.", "Sq. M.", "Acre", "Guntha", "Hectare"] as const;
 
-export const AMENITIES = [
-  "Parking",
-  "Lift",
-  "Power backup",
-  "Gym",
-  "Swimming pool",
-  "Clubhouse",
-  "Garden",
-  "Security",
-  "Kids play area",
-] as const;
+export const PROPERTY_VIEWS = ["all", "active", "inactive", "sold", "deleted"] as const;
+export type PropertyView = (typeof PROPERTY_VIEWS)[number];
 
-export type Property = {
-  id: string;
-  /** Short human code shown in the UI, e.g. "SKY-A-1203". */
-  code: string;
-  title: string;
-  project: string;
-  type: PropertyType;
+export const PAGE_SIZES = [10, 25, 50, 100] as const;
+
+/** Fields staff can edit. Text fields are "" when empty; numbers and enums are null. */
+export type PropertyInput = {
+  // Basic
+  propertyFor: PropertyFor | null;
+  category: PropertyCategory | null;
+  subType: string;
+  title: string; // Property Name
+  project: string; // Project Name
   status: PropertyStatus;
-  /** Bedrooms; 0 for plots and commercial units. */
-  bhk: number;
-  /** Carpet area for apartments/commercial, plot area for plots and villas (sq ft). */
-  areaSqft: number;
-  price: number;
-  /** Tower / block and unit number, or plot number. */
-  unit: string;
-  floor: string;
+  assignedTo: string;
+  // Size & layout
+  bhk: number | null; // Total Bedrooms
+  bathrooms: number | null;
+  areaSqft: number | null; // Saleable / Built Up Area
+  carpetAreaSqft: number | null;
+  terraceArea: number | null;
+  plotAreaUnit: string;
+  floorNumber: string;
+  totalFloors: number | null;
+  wing: string;
+  unitNumber: string;
+  building: string; // Building / Plot
+  furnishing: string;
+  parking: string;
+  carParkings: number | null;
   facing: string;
-  location: string;
-  amenities: string[];
-  description: string;
+  // Price
+  price: number | null; // Expected Price
+  expectedRent: number | null;
+  gst: GstOption | null;
+  // Location
+  street: string;
+  locality: string;
+  landmark: string;
+  areaName: string; // "Area"
+  city: string;
+  state: string;
+  country: string;
+  location: string; // Full address (older imports keep their address here)
+  // Owner & broker
+  ownerId: string;
+  ownerMobile: string;
+  ownerEmail: string;
+  sourceChannel: string;
+  brokerFirstName: string;
+  brokerMobile: string;
+  // Comments
+  internalComments: string;
+  description: string; // External comments (public)
+};
+
+export type PropertyRecord = PropertyInput & {
+  id: string;
+  propertyCode: string;
   interestedLeadIds: string[];
+  createdAt: string;
+  createdBy: string;
   updatedAt: string;
+  updatedBy: string;
+  deletedAt: string | null;
 };
 
-export const STATUS_STYLES: Record<PropertyStatus, { dot: string; badge: string }> = {
-  Available: { dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
-  "On Hold": { dot: "bg-amber-500", badge: "bg-amber-50 text-amber-700 ring-amber-600/20" },
-  Booked: { dot: "bg-blue-500", badge: "bg-blue-50 text-blue-700 ring-blue-600/20" },
-  Sold: { dot: "bg-slate-400", badge: "bg-slate-100 text-slate-600 ring-slate-500/20" },
+export type PropertyListResponse = {
+  items: PropertyRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: {
+    views: Record<PropertyView, number>;
+    categories: Record<"all" | PropertyCategory, number>;
+  };
+  /** Distinct values for filter dropdowns. */
+  options: { cities: string[]; assignees: string[] };
 };
 
-/** Types that have bedrooms and floors. */
-export function hasBedrooms(type: PropertyType) {
-  return type === "Apartment" || type === "Villa";
+export const EMPTY_PROPERTY: PropertyInput = {
+  propertyFor: "Sale",
+  category: "Residential",
+  subType: "Flat",
+  title: "",
+  project: "",
+  status: "Active",
+  assignedTo: "",
+  bhk: null,
+  bathrooms: null,
+  areaSqft: null,
+  carpetAreaSqft: null,
+  terraceArea: null,
+  plotAreaUnit: "Sq. Ft.",
+  floorNumber: "",
+  totalFloors: null,
+  wing: "",
+  unitNumber: "",
+  building: "",
+  furnishing: "",
+  parking: "",
+  carParkings: null,
+  facing: "",
+  price: null,
+  expectedRent: null,
+  gst: "Inclusive",
+  street: "",
+  locality: "",
+  landmark: "",
+  areaName: "",
+  city: "",
+  state: "",
+  country: "India",
+  location: "",
+  ownerId: "",
+  ownerMobile: "",
+  ownerEmail: "",
+  sourceChannel: "",
+  brokerFirstName: "",
+  brokerMobile: "",
+  internalComments: "",
+  description: "",
+};
+
+const TEXT_LIMITS = {
+  subType: 60, title: 160, project: 160, assignedTo: 120,
+  plotAreaUnit: 20, floorNumber: 20, wing: 40, unitNumber: 40, building: 120,
+  furnishing: 40, parking: 40, facing: 20,
+  street: 160, locality: 160, landmark: 160, areaName: 120, city: 80, state: 80, country: 80, location: 240,
+  ownerId: 60, ownerMobile: 20, ownerEmail: 160, sourceChannel: 80, brokerFirstName: 80, brokerMobile: 20,
+  internalComments: 2000, description: 2000,
+} as const;
+type TextKey = keyof typeof TEXT_LIMITS;
+
+const LABELS: Record<string, string> = {
+  price: "expected price", expectedRent: "expected rent", areaSqft: "saleable / built-up area",
+  carpetAreaSqft: "carpet area", terraceArea: "terrace area", bhk: "total bedrooms", bathrooms: "total bathrooms",
+  carParkings: "number of car parkings", totalFloors: "number of floors",
+};
+
+// Upper bounds block typos and integer overflow, not real values.
+const NUMBER_RULES = {
+  price: { max: 1e13, integer: true },
+  expectedRent: { max: 1e11, integer: true },
+  areaSqft: { max: 10_000_000, integer: true },
+  carpetAreaSqft: { max: 10_000_000, integer: true },
+  terraceArea: { max: 10_000_000, integer: true },
+  bhk: { max: 50, integer: false },
+  bathrooms: { max: 50, integer: true },
+  carParkings: { max: 500, integer: true },
+  totalFloors: { max: 300, integer: true },
+} as const;
+type NumberKey = keyof typeof NUMBER_RULES;
+
+const PHONE = /^\+?[0-9 ()-]{6,20}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function optionalNumber(value: unknown, max: number, integer: boolean): number | null | undefined {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > max) return undefined;
+  return integer ? Math.round(n) : Math.round(n * 2) / 2;
 }
 
-export function describeSize(p: Pick<Property, "type" | "bhk" | "areaSqft">) {
-  const area = `${p.areaSqft.toLocaleString("en-IN")} sq ft`;
-  return hasBedrooms(p.type) && p.bhk > 0 ? `${p.bhk} BHK · ${area}` : area;
+function optionalEnum<T extends string>(value: unknown, allowed: readonly T[]): T | null | undefined {
+  if (value === null || value === undefined || value === "") return null;
+  return allowed.includes(value as T) ? (value as T) : undefined;
 }
 
-export function pricePerSqft(p: Pick<Property, "price" | "areaSqft">) {
-  return p.areaSqft > 0 ? Math.round(p.price / p.areaSqft) : 0;
+/** Validates untrusted input (request bodies, form state). Returns the cleaned value or an error message. */
+export function validatePropertyInput(raw: unknown):
+  | { ok: true; value: PropertyInput }
+  | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") return { ok: false, error: "Invalid property." };
+  const r = raw as Record<string, unknown>;
+
+  const category = optionalEnum(r.category, PROPERTY_CATEGORIES);
+  if (category === undefined) return { ok: false, error: "Choose a valid category." };
+  const propertyFor = optionalEnum(r.propertyFor, PROPERTY_FOR);
+  if (propertyFor === undefined) return { ok: false, error: "Choose Sale, Rent or Both." };
+  const gst = optionalEnum(r.gst, GST_OPTIONS);
+  if (gst === undefined) return { ok: false, error: "Choose a valid GST option." };
+  if (!PROPERTY_STATUSES.includes(r.status as PropertyStatus)) return { ok: false, error: "Choose a valid status." };
+
+  const text = {} as Record<TextKey, string>;
+  for (const [key, limit] of Object.entries(TEXT_LIMITS) as [TextKey, number][]) {
+    const value = r[key] ?? "";
+    if (typeof value !== "string") return { ok: false, error: `Invalid ${key}.` };
+    const trimmed = value.trim();
+    if (trimmed.length > limit) return { ok: false, error: `${key} is too long (max ${limit} characters).` };
+    text[key] = trimmed;
+  }
+
+  const numbers = {} as Record<NumberKey, number | null>;
+  for (const [key, rule] of Object.entries(NUMBER_RULES) as [NumberKey, { max: number; integer: boolean }][]) {
+    const n = optionalNumber(r[key], rule.max, rule.integer);
+    if (n === undefined) return { ok: false, error: `Enter a valid ${LABELS[key] ?? key}.` };
+    numbers[key] = n;
+  }
+
+  if (text.ownerMobile && !PHONE.test(text.ownerMobile)) return { ok: false, error: "Enter a valid owner mobile number." };
+  if (text.brokerMobile && !PHONE.test(text.brokerMobile)) return { ok: false, error: "Enter a valid broker mobile number." };
+  if (text.ownerEmail && !EMAIL.test(text.ownerEmail)) return { ok: false, error: "Enter a valid owner email." };
+  if (!text.title && !text.location && !text.locality && !text.city) {
+    return { ok: false, error: "Enter a property name or a location." };
+  }
+
+  return {
+    ok: true,
+    value: { ...text, ...numbers, category, propertyFor, gst, status: r.status as PropertyStatus },
+  };
 }
 
-export const initialProperties: Property[] = [
-  {
-    id: "prop-1",
-    code: "SKY-A-1203",
-    title: "3 BHK with city view",
-    project: PROJECTS[1],
-    type: "Apartment",
-    status: "Available",
-    bhk: 3,
-    areaSqft: 1240,
-    price: 14_500_000,
-    unit: "Tower A · 1203",
-    floor: "12 of 22",
-    facing: "East",
-    location: "Baner, Pune",
-    amenities: ["Parking", "Lift", "Gym", "Swimming pool", "Security"],
-    description: "Corner unit with two balconies and an unobstructed city view.",
-    interestedLeadIds: ["ER-1097", "ER-1094"],
-    updatedAt: "2026-12-03",
-  },
-  {
-    id: "prop-2",
-    code: "GVR-B-0704",
-    title: "2 BHK near the garden",
-    project: PROJECTS[2],
-    type: "Apartment",
-    status: "On Hold",
-    bhk: 2,
-    areaSqft: 865,
-    price: 8_900_000,
-    unit: "Tower B · 704",
-    floor: "7 of 18",
-    facing: "North-East",
-    location: "Ghodbunder Road, Thane",
-    amenities: ["Parking", "Lift", "Garden", "Kids play area", "Security"],
-    description: "Garden-facing unit, held for a buyer until the token is paid.",
-    interestedLeadIds: ["ER-1096"],
-    updatedAt: "2026-12-02",
-  },
-  {
-    id: "prop-3",
-    code: "LVH-1803",
-    title: "Lake-facing 3 BHK",
-    project: PROJECTS[3],
-    type: "Apartment",
-    status: "Booked",
-    bhk: 3,
-    areaSqft: 1420,
-    price: 32_500_000,
-    unit: "Unit 1803",
-    floor: "18 of 30",
-    facing: "West",
-    location: "Powai, Mumbai",
-    amenities: ["Parking", "Lift", "Gym", "Swimming pool", "Clubhouse", "Security"],
-    description: "Premium lake view; booking token received.",
-    interestedLeadIds: [],
-    updatedAt: "2026-12-01",
-  },
-  {
-    id: "prop-4",
-    code: "PGV-V12",
-    title: "4 BHK private villa",
-    project: PROJECTS[4],
-    type: "Villa",
-    status: "Available",
-    bhk: 4,
-    areaSqft: 3200,
-    price: 42_000_000,
-    unit: "Villa 12",
-    floor: "G + 2",
-    facing: "North",
-    location: "Lonavala",
-    amenities: ["Parking", "Garden", "Swimming pool", "Power backup", "Security"],
-    description: "Independent villa with a private pool and hill views.",
-    interestedLeadIds: ["ER-1098"],
-    updatedAt: "2026-12-03",
-  },
-  {
-    id: "prop-5",
-    code: "SHW-P-27",
-    title: "Hill-view residential plot",
-    project: PROJECTS[0],
-    type: "Plot",
-    status: "Available",
-    bhk: 0,
-    areaSqft: 2400,
-    price: 6_600_000,
-    unit: "Plot 27",
-    floor: "",
-    facing: "South-East",
-    location: "Khandala",
-    amenities: ["Security", "Garden"],
-    description: "Clear-title plot inside a gated wellness community.",
-    interestedLeadIds: [],
-    updatedAt: "2026-11-29",
-  },
-  {
-    id: "prop-6",
-    code: "MOO-5-502",
-    title: "Office space, 5th floor",
-    project: PROJECTS[5],
-    type: "Commercial",
-    status: "Sold",
-    bhk: 0,
-    areaSqft: 1800,
-    price: 54_000_000,
-    unit: "Office 502",
-    floor: "5 of 14",
-    facing: "South",
-    location: "BKC, Mumbai",
-    amenities: ["Parking", "Lift", "Power backup", "Security"],
-    description: "Fitted office, sold to an investor.",
-    interestedLeadIds: [],
-    updatedAt: "2026-11-27",
-  },
-];
+export function describeType(p: Pick<PropertyRecord, "category" | "subType" | "bhk">) {
+  const parts = [p.category, p.subType].filter(Boolean).join(", ");
+  const bhk = p.bhk ? `${p.bhk} BHK` : "";
+  return [parts || "Unspecified", bhk].filter(Boolean).join(" · ");
+}
+
+/** Best location line: the structured fields if filled, otherwise the full address. */
+export function describeLocation(p: Pick<PropertyRecord, "locality" | "areaName" | "city" | "location">) {
+  const structured = [p.locality, p.areaName, p.city].filter(Boolean).join(", ");
+  return structured || p.location;
+}
+
+export function formatArea(value: number | null, unit = "Sq. Ft.") {
+  return value ? `${value.toLocaleString("en-IN")} ${unit || "Sq. Ft."}` : "—";
+}

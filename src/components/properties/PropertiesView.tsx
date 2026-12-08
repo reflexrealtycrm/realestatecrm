@@ -1,327 +1,524 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { LayoutGrid, List, MapPin, Plus, Search, Users } from "lucide-react";
-import { useCrmCollection } from "@/components/crm-storage";
-import { formatINRShort } from "@/lib/format";
 import {
-  PROPERTY_STATUSES,
-  PROPERTY_TYPES,
-  describeSize,
-  initialProperties,
-  type Property,
-  type PropertyStatus,
-  type PropertyType,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Columns3,
+  Eye,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { useLeadsStore } from "@/components/LeadsProvider";
+import {
+  FURNISHINGS,
+  PAGE_SIZES,
+  PROPERTY_CATEGORIES,
+  PROPERTY_FOR,
+  type PropertyCategory,
+  type PropertyListResponse,
+  type PropertyRecord,
+  type PropertyView,
 } from "@/lib/properties";
+import { deleteProperty, fetchProperties, updateProperty } from "./api";
 import { PropertyDrawer } from "./PropertyDrawer";
 import { PropertyFormModal } from "./PropertyFormModal";
-import { PropertyThumb, StatusBadge } from "./PropertyVisuals";
+import { StatusBadge } from "./PropertyVisuals";
+import { DEFAULT_COLUMN_IDS, PROPERTY_COLUMNS } from "./columns";
 
-const PRICE_RANGES = [
-  { label: "Any price", min: 0, max: Infinity },
-  { label: "Under ₹50 L", min: 0, max: 5_000_000 },
-  { label: "₹50 L – ₹1 Cr", min: 5_000_000, max: 10_000_000 },
-  { label: "₹1 Cr – ₹2 Cr", min: 10_000_000, max: 20_000_000 },
-  { label: "Above ₹2 Cr", min: 20_000_000, max: Infinity },
-] as const;
+const COLUMNS_KEY = "propdesk.propertyColumns";
 
-const SORTS = {
-  recent: { label: "Recently updated", compare: (a: Property, b: Property) => b.updatedAt.localeCompare(a.updatedAt) },
-  priceAsc: { label: "Price: low to high", compare: (a: Property, b: Property) => a.price - b.price },
-  priceDesc: { label: "Price: high to low", compare: (a: Property, b: Property) => b.price - a.price },
-  area: { label: "Largest area", compare: (a: Property, b: Property) => b.areaSqft - a.areaSqft },
-} as const;
-type SortKey = keyof typeof SORTS;
+// Column choice lives in localStorage; read it through an external store so SSR and hydration agree.
+function subscribeColumns(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
+const readColumns = () => window.localStorage.getItem(COLUMNS_KEY);
+const readColumnsServer = () => null;
 
-const selectClass =
-  "h-9 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-700 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-500/15";
+function saveColumns(ids: string[]) {
+  window.localStorage.setItem(COLUMNS_KEY, JSON.stringify(ids));
+  window.dispatchEvent(new StorageEvent("storage", { key: COLUMNS_KEY }));
+}
 
-type FormState = { mode: "add" } | { mode: "edit"; property: Property } | null;
+type Filters = { propertyFor: string; city: string; assignedTo: string; furnishing: string };
+const NO_FILTERS: Filters = { propertyFor: "", city: "", assignedTo: "", furnishing: "" };
+
+const VIEW_TABS: { view: PropertyView; label: string }[] = [
+  { view: "all", label: "All" },
+  { view: "active", label: "Active" },
+  { view: "inactive", label: "Inactive" },
+  { view: "sold", label: "Sold" },
+  { view: "deleted", label: "Deleted" },
+];
+
+type FormState = { mode: "add" } | { mode: "edit"; property: PropertyRecord } | null;
+
+/** Page numbers to show around the current page, with gaps as null. */
+function pageWindow(page: number, pages: number): (number | null)[] {
+  const set = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+  const sorted = [...set].sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
 
 export function PropertiesView() {
   const params = useSearchParams();
-  const [properties, setProperties] = useCrmCollection<Property>("properties", initialProperties);
+  const { isManager } = useLeadsStore();
+  const [view, setView] = useState<PropertyView>("all");
+  const [category, setCategory] = useState<PropertyCategory | "all">("all");
+  const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [type, setType] = useState<PropertyType | "All">("All");
-  const [status, setStatus] = useState<PropertyStatus | "All">("All");
-  const [priceIndex, setPriceIndex] = useState(0);
-  const [sort, setSort] = useState<SortKey>("recent");
-  const [view, setView] = useState<"grid" | "table">("grid");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [data, setData] = useState<PropertyListResponse | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get("property"));
+  // Record opened from a link or row; the page's copy wins when it is on screen.
+  const [detail, setDetail] = useState<PropertyRecord | null>(null);
   const [form, setForm] = useState<FormState>(null);
+  const [goTo, setGoTo] = useState("");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const storedColumns = useSyncExternalStore(subscribeColumns, readColumns, readColumnsServer);
+  const visibleIds = useMemo(() => {
+    try {
+      const parsed: unknown = storedColumns ? JSON.parse(storedColumns) : null;
+      if (Array.isArray(parsed)) return new Set(parsed.filter((v): v is string => typeof v === "string"));
+    } catch { /* fall back to defaults */ }
+    return new Set(DEFAULT_COLUMN_IDS);
+  }, [storedColumns]);
+  const columns = PROPERTY_COLUMNS.filter((c) => visibleIds.has(c.id));
 
-  const counts = useMemo(() => {
-    const byStatus = Object.fromEntries(PROPERTY_STATUSES.map((s) => [s, 0])) as Record<PropertyStatus, number>;
-    let availableValue = 0;
-    for (const p of properties) {
-      byStatus[p.status] += 1;
-      if (p.status === "Available") availableValue += p.price;
+  function toggleColumn(id: string) {
+    const next = new Set(visibleIds);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    saveColumns(PROPERTY_COLUMNS.map((c) => c.id).filter((c) => next.has(c)));
+  }
+
+  function setFilter(key: keyof Filters, value: string) {
+    setFilters((f) => ({ ...f, [key]: value }));
+    setPage(1);
+  }
+
+  // Debounce typing so we don't query on every keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const requestKey = JSON.stringify([view, category, query, page, pageSize, filters, reloadKey]);
+  const loading = loadedKey !== requestKey;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProperties({ view, category, q: query, page, pageSize, ...filters }, controller.signal)
+      .then((result) => {
+        setData(result);
+        setError("");
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : "Could not load properties.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadedKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [view, category, query, page, pageSize, filters, reloadKey, requestKey]);
+
+  const onPage = selectedId ? data?.items.find((p) => p.id === selectedId) : undefined;
+  const selected = selectedId ? (onPage ?? (detail?.id === selectedId ? detail : null)) : null;
+
+  // A property opened from a link (e.g. a lead's linked properties) may not be on this page.
+  useEffect(() => {
+    if (!selectedId || !data || onPage || detail?.id === selectedId) return;
+    let cancelled = false;
+    fetchProperties({ view: "all", q: "", page: 1, pageSize: 1, id: selectedId })
+      .then((result) => { if (!cancelled && result.items[0]) setDetail(result.items[0]); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [selectedId, data, onPage, detail]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  function flash(message: string) {
+    setNotice(message);
+    setTimeout(() => setNotice(""), 3000);
+  }
+
+  function replaceInPage(updated: PropertyRecord) {
+    setData((prev) => prev && { ...prev, items: prev.items.map((p) => (p.id === updated.id ? updated : p)) });
+    setDetail((d) => (d?.id === updated.id ? updated : d));
+  }
+
+  async function runAction(action: () => Promise<unknown>, success: string) {
+    try {
+      await action();
+      flash(success);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     }
-    return { byStatus, availableValue };
-  }, [properties]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const range = PRICE_RANGES[priceIndex];
-    return properties
-      .filter((p) => type === "All" || p.type === type)
-      .filter((p) => status === "All" || p.status === status)
-      .filter((p) => p.price >= range.min && p.price < range.max)
-      .filter((p) =>
-        !q || [p.title, p.code, p.project, p.location, p.unit].some((v) => v.toLowerCase().includes(q)),
-      )
-      .sort(SORTS[sort].compare);
-  }, [properties, query, type, status, priceIndex, sort]);
-
-  const filtersActive = query !== "" || type !== "All" || status !== "All" || priceIndex !== 0;
-  const selected = properties.find((p) => p.id === selectedId) ?? null;
-
-  function clearFilters() {
-    setQuery("");
-    setType("All");
-    setStatus("All");
-    setPriceIndex(0);
   }
 
-  function saveProperty(property: Property) {
-    setProperties((prev) =>
-      prev.some((p) => p.id === property.id)
-        ? prev.map((p) => (p.id === property.id ? property : p))
-        : [property, ...prev],
-    );
-    setForm(null);
+  async function toggleActive(p: PropertyRecord) {
+    const status = p.status === "Active" ? "Inactive" : "Active";
+    await runAction(async () => {
+      replaceInPage(await updateProperty(p.id, { status }));
+      reload(); // counts change
+    }, `Marked ${status.toLowerCase()}.`);
   }
 
-  function updateProperty(id: string, change: (p: Property) => Property) {
-    const today = new Date().toISOString().slice(0, 10);
-    setProperties((prev) => prev.map((p) => (p.id === id ? { ...change(p), updatedAt: today } : p)));
+  async function remove(p: PropertyRecord) {
+    if (!window.confirm("Move this property to Deleted? A manager can restore it later.")) return;
+    await runAction(async () => {
+      await deleteProperty(p.id);
+      closeDrawer();
+      reload();
+    }, "Property deleted.");
   }
 
-  function deleteProperty(id: string) {
-    setProperties((prev) => prev.filter((p) => p.id !== id));
+  async function restore(p: PropertyRecord) {
+    await runAction(async () => {
+      await updateProperty(p.id, { restore: true });
+      closeDrawer();
+      reload();
+    }, "Property restored.");
+  }
+
+  function openDrawer(p: PropertyRecord) {
+    setDetail(p);
+    setSelectedId(p.id);
+  }
+
+  function closeDrawer() {
     setSelectedId(null);
   }
 
-  const stats = [
-    { label: "Total units", value: properties.length.toString(), onClick: () => setStatus("All"), active: status === "All" },
-    ...PROPERTY_STATUSES.map((s) => ({
-      label: s,
-      value: counts.byStatus[s].toString(),
-      onClick: () => setStatus(s),
-      active: status === s,
-    })),
-  ];
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  const items = data?.items ?? [];
+
+  function jump(e: React.FormEvent) {
+    e.preventDefault();
+    const n = Number.parseInt(goTo, 10);
+    if (n >= 1 && n <= pages) setPage(n);
+    setGoTo("");
+  }
+
+  const pagerButton =
+    "grid size-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40";
+  const actionButton =
+    "grid size-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900";
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-5 p-4 lg:p-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto w-full max-w-[1500px] space-y-4 p-4 lg:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Property inventory</h2>
-          <p className="mt-1 text-[13px] text-slate-500">
-            All units across your projects. Available stock worth{" "}
-            <span className="font-medium text-slate-700">{formatINRShort(counts.availableValue)}</span>.
+          <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Manage properties</h2>
+          <p className="mt-0.5 text-[13px] text-slate-500">
+            {data ? `${data.counts.views.all.toLocaleString("en-IN")} properties in your inventory.` : "Loading inventory…"}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setForm({ mode: "add" })}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
           <Plus className="size-4" aria-hidden />
           Add property
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {stats.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={s.onClick}
-            aria-pressed={s.active}
-            className={`rounded-xl border bg-white p-4 text-left shadow-xs transition-colors ${
-              s.active ? "border-blue-500 ring-3 ring-blue-500/10" : "border-slate-200 hover:border-slate-300"
-            }`}
-          >
-            <p className="text-[12px] font-medium text-slate-500">{s.label}</p>
-            <p className="mt-1 text-[24px] font-semibold tracking-tight text-slate-900 tabular-nums">{s.value}</p>
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, code, project or location"
-            aria-label="Search properties"
-            className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-500/15"
-          />
-        </div>
-        <select aria-label="Property type" value={type} onChange={(e) => setType(e.target.value as PropertyType | "All")} className={selectClass}>
-          <option value="All">All types</option>
-          {PROPERTY_TYPES.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as PropertyStatus | "All")} className={selectClass}>
-          <option value="All">All statuses</option>
-          {PROPERTY_STATUSES.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select aria-label="Price range" value={priceIndex} onChange={(e) => setPriceIndex(Number(e.target.value))} className={selectClass}>
-          {PRICE_RANGES.map((r, i) => <option key={r.label} value={i}>{r.label}</option>)}
-        </select>
-        <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={selectClass}>
-          {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
-        </select>
-        <div className="flex rounded-lg border border-slate-200 p-0.5" role="group" aria-label="View">
-          {([["grid", LayoutGrid], ["table", List]] as const).map(([v, Icon]) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setView(v)}
-              aria-pressed={view === v}
-              aria-label={v === "grid" ? "Grid view" : "Table view"}
-              className={`grid size-8 place-items-center rounded-md transition-colors ${
-                view === v ? "bg-slate-100 text-slate-900" : "text-slate-400 hover:text-slate-700"
-              }`}
-            >
-              <Icon className="size-4" aria-hidden />
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <p className="text-[12px] text-slate-500" aria-live="polite">
-        Showing {filtered.length} of {properties.length} units
-        {filtersActive && (
-          <button type="button" onClick={clearFilters} className="ml-2 font-medium text-blue-600 hover:text-blue-700">
-            Clear filters
-          </button>
-        )}
-      </p>
-
-      {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-          <p className="text-[14px] font-medium text-slate-900">
-            {properties.length === 0 ? "No properties yet" : "No units match these filters"}
-          </p>
-          <p className="mt-1 text-[13px] text-slate-500">
-            {properties.length === 0
-              ? "Add your first unit, or load a few sample units to explore."
-              : "Try a different search or clear the filters."}
-          </p>
-          <div className="mt-5 flex justify-center gap-2">
-            {properties.length === 0 ? (
-              <>
-                <button type="button" onClick={() => setForm({ mode: "add" })} className="h-9 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white hover:bg-blue-700">
-                  Add property
-                </button>
-                <button type="button" onClick={() => setProperties(() => initialProperties)} className="h-9 rounded-lg border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">
-                  Load sample units
-                </button>
-              </>
-            ) : (
-              <button type="button" onClick={clearFilters} className="h-9 rounded-lg border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">
-                Clear filters
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 pt-2" role="tablist" aria-label="Property status">
+          {VIEW_TABS.filter((t) => t.view !== "deleted" || isManager).map((t) => {
+            const active = view === t.view;
+            return (
+              <button
+                key={t.view}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => { setView(t.view); setPage(1); }}
+                className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors ${
+                  active ? "border-blue-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {t.label}
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${active ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
+                  {data ? data.counts.views[t.view].toLocaleString("en-IN") : "…"}
+                </span>
               </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
+          {(["all", ...PROPERTY_CATEGORIES] as const).map((c) => {
+            const active = category === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={active}
+                onClick={() => { setCategory(c); setPage(1); }}
+                className={`rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors ${
+                  active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                }`}
+              >
+                {c === "all" ? "All" : c} ({data ? data.counts.categories[c].toLocaleString("en-IN") : "…"})
+              </button>
+            );
+          })}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search location, unit, project…"
+                aria-label="Search properties"
+                className="h-9 w-64 rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-500/15 sm:w-80"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-[12.5px] text-slate-500">
+              Show
+              <select
+                value={pageSize}
+                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-700 focus:border-blue-500 focus:outline-none"
+              >
+                {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
+          {([
+            ["propertyFor", "Property for", PROPERTY_FOR],
+            ["city", "City", data?.options.cities ?? []],
+            ["assignedTo", "Assigned to", data?.options.assignees ?? []],
+            ["furnishing", "Furnishings", FURNISHINGS],
+          ] as const).map(([key, label, options]) => (
+            <select
+              key={key}
+              value={filters[key]}
+              onChange={(e) => setFilter(key, e.target.value)}
+              aria-label={label}
+              className={`h-8 max-w-[180px] rounded-lg border bg-white px-2 text-[12.5px] focus:border-blue-500 focus:outline-none ${filters[key] ? "border-blue-500 text-blue-700" : "border-slate-200 text-slate-600"}`}
+            >
+              <option value="">{label}: All</option>
+              {options.map((o) => <option key={o} value={o}>{o}</option>)}
+              {filters[key] && !(options as readonly string[]).includes(filters[key]) && <option value={filters[key]}>{filters[key]}</option>}
+            </select>
+          ))}
+          {Object.values(filters).some(Boolean) && (
+            <button type="button" onClick={() => { setFilters(NO_FILTERS); setPage(1); }} className="text-[12.5px] font-medium text-blue-600 hover:underline">
+              Clear filters
+            </button>
+          )}
+          <div className="relative ml-auto">
+            <button
+              type="button"
+              aria-expanded={columnsOpen}
+              onClick={() => setColumnsOpen((o) => !o)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-600 hover:border-slate-300"
+            >
+              <Columns3 className="size-4" aria-hidden />
+              Manage columns
+            </button>
+            {columnsOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setColumnsOpen(false)} aria-hidden />
+                <div className="absolute right-0 z-20 mt-1 max-h-80 w-56 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg">
+                  {PROPERTY_COLUMNS.map((c) => (
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] text-slate-700 hover:bg-slate-50">
+                      <input type="checkbox" checked={visibleIds.has(c.id)} onChange={() => toggleColumn(c.id)} className="accent-blue-600" />
+                      {c.label}
+                    </label>
+                  ))}
+                  <button type="button" onClick={() => saveColumns(DEFAULT_COLUMN_IDS)} className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-[12.5px] font-medium text-blue-600 hover:bg-blue-50">
+                    Reset to default
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>
-      ) : view === "grid" ? (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {filtered.map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                onClick={() => setSelectedId(p.id)}
-                className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-              >
-                <div className="relative">
-                  <PropertyThumb type={p.type} className="h-36 w-full" />
-                  <div className="absolute left-3 top-3"><StatusBadge status={p.status} /></div>
-                  <span className="absolute right-3 top-3 rounded-md bg-white/90 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">
-                    {p.code}
-                  </span>
-                </div>
-                <div className="flex flex-1 flex-col p-4">
-                  <p className="text-[11.5px] font-medium uppercase tracking-wide text-slate-400">{p.type}</p>
-                  <h3 className="mt-0.5 truncate text-[14.5px] font-semibold text-slate-900">{p.title}</h3>
-                  <p className="mt-1 flex items-center gap-1 truncate text-[12.5px] text-slate-500">
-                    <MapPin className="size-3.5 shrink-0" aria-hidden />
-                    {p.project}
-                  </p>
-                  <p className="mt-2 text-[12.5px] text-slate-600">{describeSize(p)}</p>
-                  <div className="min-h-4 flex-1" />
-                  <div className="flex items-end justify-between border-t border-slate-100 pt-3">
-                    <p className="text-[17px] font-semibold tracking-tight text-slate-900">{formatINRShort(p.price)}</p>
-                    {p.interestedLeadIds.length > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[12px] text-slate-500">
-                        <Users className="size-3.5" aria-hidden />
-                        {p.interestedLeadIds.length} interested
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
-          <table className="w-full min-w-[820px] text-left text-[13px]">
-            <thead className="border-b border-slate-200 bg-slate-50/70 text-[11.5px] font-medium uppercase tracking-wide text-slate-500">
+
+        {(error || notice) && (
+          <p role={error ? "alert" : "status"} className={`flex items-center justify-between px-4 py-2 text-[12.5px] ${error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
+            {error || notice}
+            {error && <button type="button" onClick={() => { setError(""); reload(); }} className="font-medium underline">Retry</button>}
+          </p>
+        )}
+
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left text-[13px]">
+            <thead className="bg-slate-50 text-[11.5px] font-medium uppercase tracking-wide text-slate-500">
               <tr>
-                <th scope="col" className="px-4 py-3">Property</th>
-                <th scope="col" className="px-4 py-3">Project</th>
-                <th scope="col" className="px-4 py-3">Size</th>
-                <th scope="col" className="px-4 py-3 text-right">Price</th>
-                <th scope="col" className="px-4 py-3">Status</th>
-                <th scope="col" className="px-4 py-3 text-right">Leads</th>
+                <th scope="col" className="w-24 px-4 py-3">Status</th>
+                {columns.map((c) => (
+                  <th key={c.id} scope="col" className="whitespace-nowrap px-4 py-3">{c.label}</th>
+                ))}
+                <th scope="col" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((p) => (
-                <tr key={p.id} onClick={() => setSelectedId(p.id)} className="cursor-pointer transition-colors hover:bg-slate-50">
+            <tbody className={`divide-y divide-slate-100 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
+              {!data && loading && Array.from({ length: 6 }, (_, i) => (
+                <tr key={i}>
+                  <td colSpan={columns.length + 2} className="px-4 py-3"><div className="h-8 animate-pulse rounded bg-slate-100" /></td>
+                </tr>
+              ))}
+              {data && items.length === 0 && (
+                <tr>
+                  <td colSpan={columns.length + 2} className="px-4 py-16 text-center">
+                    <p className="text-[14px] font-medium text-slate-900">No properties found</p>
+                    <p className="mt-1 text-[13px] text-slate-500">
+                      {query || category !== "all" || view !== "all" || Object.values(filters).some(Boolean) ? "Try another search or filter." : "Add your first property to get started."}
+                    </p>
+                  </td>
+                </tr>
+              )}
+              {items.map((p) => (
+                <tr key={p.id} className="transition-colors hover:bg-slate-50/70">
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <PropertyThumb type={p.type} className="size-10 shrink-0 rounded-lg" iconClassName="size-5" />
-                      <div className="min-w-0">
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); setSelectedId(p.id); }}
-                          className="block truncate font-medium text-slate-900 hover:text-blue-600"
-                        >
-                          {p.title}
+                    {view === "deleted" ? (
+                      <span className="text-[12px] text-slate-400">Deleted</span>
+                    ) : p.status === "Sold" ? (
+                      <StatusBadge status="Sold" />
+                    ) : (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={p.status === "Active"}
+                        aria-label={`${p.status === "Active" ? "Deactivate" : "Activate"} property`}
+                        onClick={() => toggleActive(p)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                          p.status === "Active" ? "bg-emerald-500" : "bg-slate-300"
+                        }`}
+                      >
+                        <span className={`size-4 rounded-full bg-white shadow transition-transform ${p.status === "Active" ? "translate-x-4.5" : "translate-x-0.5"}`} />
+                      </button>
+                    )}
+                  </td>
+                  {columns.map((c) => (
+                    <td key={c.id} className="px-4 py-3 text-slate-600">{c.render(p)}</td>
+                  ))}
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-0.5">
+                      <button type="button" onClick={() => openDrawer(p)} aria-label="View property" title="View" className={actionButton}>
+                        <Eye className="size-4" aria-hidden />
+                      </button>
+                      {view === "deleted" ? (
+                        <button type="button" onClick={() => restore(p)} aria-label="Restore property" title="Restore" className={actionButton}>
+                          <RotateCcw className="size-4" aria-hidden />
                         </button>
-                        <p className="font-mono text-[11px] text-slate-400">{p.code} · {p.type}</p>
-                      </div>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => setForm({ mode: "edit", property: p })} aria-label="Edit property" title="Edit" className={actionButton}>
+                            <Pencil className="size-4" aria-hidden />
+                          </button>
+                          {isManager && (
+                            <button type="button" onClick={() => remove(p)} aria-label="Delete property" title="Delete" className={`${actionButton} hover:bg-red-50 hover:text-red-600`}>
+                              <Trash2 className="size-4" aria-hidden />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    <p className="truncate">{p.project}</p>
-                    <p className="text-[11.5px] text-slate-400">{p.unit}</p>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{describeSize(p)}</td>
-                  <td className="px-4 py-3 text-right font-medium tabular-nums text-slate-900">{formatINRShort(p.price)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-600">{p.interestedLeadIds.length}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-[12.5px] text-slate-500">
+          <p aria-live="polite">
+            Showing <span className="font-medium text-slate-800">{from.toLocaleString("en-IN")}–{to.toLocaleString("en-IN")}</span> of{" "}
+            <span className="font-medium text-slate-800">{total.toLocaleString("en-IN")}</span>
+          </p>
+          <nav className="flex items-center gap-1" aria-label="Pagination">
+            <button type="button" className={pagerButton} onClick={() => setPage(1)} disabled={page <= 1} aria-label="First page">
+              <ChevronsLeft className="size-4" aria-hidden />
+            </button>
+            <button type="button" className={pagerButton} onClick={() => setPage(page - 1)} disabled={page <= 1} aria-label="Previous page">
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
+            {pageWindow(page, pages).map((n, i) =>
+              n === null ? (
+                <span key={`gap-${i}`} className="px-1">…</span>
+              ) : (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setPage(n)}
+                  aria-current={n === page ? "page" : undefined}
+                  className={`h-8 min-w-8 rounded-lg px-2 text-[12.5px] font-medium tabular-nums ${
+                    n === page ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {n.toLocaleString("en-IN")}
+                </button>
+              ),
+            )}
+            <button type="button" className={pagerButton} onClick={() => setPage(page + 1)} disabled={page >= pages} aria-label="Next page">
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+            <button type="button" className={pagerButton} onClick={() => setPage(pages)} disabled={page >= pages} aria-label="Last page">
+              <ChevronsRight className="size-4" aria-hidden />
+            </button>
+            <form onSubmit={jump} className="ml-2 flex items-center gap-1.5">
+              <label htmlFor="go-to-page">Go to</label>
+              <input
+                id="go-to-page"
+                type="number"
+                min={1}
+                max={pages}
+                value={goTo}
+                onChange={(e) => setGoTo(e.target.value)}
+                placeholder="Page"
+                className="h-8 w-16 rounded-lg border border-slate-200 px-2 text-[12.5px] focus:border-blue-500 focus:outline-none"
+              />
+            </form>
+          </nav>
+        </div>
+      </div>
 
       {selected && (
         <PropertyDrawer
           property={selected}
-          onClose={() => setSelectedId(null)}
+          canDelete={isManager}
+          onClose={closeDrawer}
           onEdit={() => setForm({ mode: "edit", property: selected })}
-          onDelete={() => deleteProperty(selected.id)}
-          onUpdate={(change) => updateProperty(selected.id, change)}
+          onDelete={() => remove(selected)}
+          onRestore={() => restore(selected)}
+          onChanged={(updated, countsChanged) => {
+            replaceInPage(updated);
+            if (countsChanged) reload();
+          }}
         />
       )}
 
@@ -329,7 +526,12 @@ export function PropertiesView() {
         <PropertyFormModal
           initial={form.mode === "edit" ? form.property : undefined}
           onCancel={() => setForm(null)}
-          onSave={saveProperty}
+          onSaved={(saved) => {
+            setForm(null);
+            if (form.mode === "edit") replaceInPage(saved);
+            reload();
+            flash(form.mode === "edit" ? "Property updated." : "Property added.");
+          }}
         />
       )}
     </div>

@@ -1,10 +1,13 @@
 import { betterAuth } from "better-auth";
-import { getServerServices } from "../src/server/auth.mjs";
+import { getServerServices, STAFF_ROLES } from "../src/server/auth.mjs";
 
-const [email, name] = process.argv.slice(2);
+const [email, name, role = "sales"] = process.argv.slice(2);
 const password = process.env.CRM_NEW_STAFF_PASSWORD;
-if (!email || !name || !password || password.length < 12) {
-  console.error("Provide an email, display name and CRM_NEW_STAFF_PASSWORD (at least 12 characters).");
+if (!email || !name || !password || password.length < 12 || !STAFF_ROLES.includes(role)) {
+  console.error(
+    "Usage: npm run db:create-staff -- <email> <name> [manager|sales]  (default: sales)\n" +
+    "Set CRM_NEW_STAFF_PASSWORD (at least 12 characters) first.",
+  );
   process.exit(1);
 }
 
@@ -20,10 +23,12 @@ try {
     ...services.auth.options,
     emailAndPassword: { ...services.auth.options.emailAndPassword, disableSignUp: false },
   });
-  await provisioningAuth.api.signUpEmail({
+  const { user } = await provisioningAuth.api.signUpEmail({
     body: { email: normalizedEmail, name: name.trim(), password },
   });
-  console.log("Staff account created.");
+  // The role field is not accepted from sign-up input, so set it directly.
+  await pool.query("UPDATE propdesk_user SET role = $1 WHERE id = $2", [role, user.id]);
+  console.log(`Staff account created with the ${role} role.`);
 } catch (error) {
   console.error("Staff account setup failed.", error.code ?? error.name);
   process.exitCode = 1;

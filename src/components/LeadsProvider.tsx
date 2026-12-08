@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  AUTO_ASSIGN,
   initialIntegrations,
   initialLeads,
   OWNERS,
@@ -21,9 +22,20 @@ import {
   type LeadStage,
   type LeadTask,
   type NoteCategory,
+  type SiteVisit,
+  type SiteVisitStatus,
 } from "@/lib/data";
 
-import { getCrmRecords, getStaffName, getStaffNames, subscribeCrm, updateCrmRecords } from "./crm-storage";
+import {
+  getCrmRecords,
+  getSalesStaffNames,
+  getStaffName,
+  getStaffNames,
+  getStaffRole,
+  subscribeCrm,
+  updateCrmRecords,
+  type StaffRole,
+} from "./crm-storage";
 
 const LEADS_STORAGE_KEY = "propdesk_erino_leads_v1";
 const INTEGRATIONS_STORAGE_KEY = "propdesk_erino_integrations_v1";
@@ -39,7 +51,17 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function computeFollowUpMeta(nextFollowUp: string, recordStatus: LeadRecordStatus): {
+/** Today's date as yyyy-mm-dd in the user's own timezone. */
+function localDateString(date = new Date()): string {
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+function computeFollowUpMeta(
+  nextFollowUp: string,
+  recordStatus: LeadRecordStatus,
+  todayStr = localDateString(),
+): {
   followUpState: Lead["followUpState"];
   followUpLabel: string;
 } {
@@ -47,8 +69,6 @@ function computeFollowUpMeta(nextFollowUp: string, recordStatus: LeadRecordStatu
   if (recordStatus === "Lost") return { followUpState: "None", followUpLabel: "Lost" };
   if (!nextFollowUp) return { followUpState: "None", followUpLabel: "No follow-up" };
 
-  const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
   if (nextFollowUp === todayStr) {
     return { followUpState: "Today", followUpLabel: "Today" };
   }
@@ -64,6 +84,43 @@ function computeFollowUpMeta(nextFollowUp: string, recordStatus: LeadRecordStatu
   if (diffDays === 1) return { followUpState: "Upcoming", followUpLabel: "Tomorrow" };
   return { followUpState: "Upcoming", followUpLabel: `In ${diffDays} days` };
 }
+
+/**
+ * Follow-up status is saved when a lead changes, so it goes stale as days pass.
+ * Recompute it from the follow-up date every time leads are shown.
+ */
+function withLiveFollowUps(list: Lead[], todayStr: string): Lead[] {
+  return list.map((lead) => {
+    const meta = computeFollowUpMeta(lead.nextFollowUp, lead.recordStatus, todayStr);
+    return meta.followUpState === lead.followUpState && meta.followUpLabel === lead.followUpLabel
+      ? lead
+      : { ...lead, ...meta };
+  });
+}
+
+/** The salesperson with the fewest open leads; ties go to the first name alphabetically. */
+function pickLeastBusyOwner(list: Lead[], candidates: string[]): string | null {
+  if (candidates.length === 0) return null;
+  const openCounts = new Map(candidates.map((name) => [name, 0]));
+  for (const lead of list) {
+    const count = openCounts.get(lead.owner);
+    if (count !== undefined && lead.recordStatus === "Open") openCounts.set(lead.owner, count + 1);
+  }
+  return [...candidates].sort((a, b) =>
+    (openCounts.get(a) ?? 0) - (openCounts.get(b) ?? 0) || a.localeCompare(b),
+  )[0];
+}
+
+export type ScheduleSiteVisitInput = {
+  leadId: string;
+  date: string;
+  time: string;
+  project: string;
+  assignee: string;
+  notes?: string;
+};
+
+export type SiteVisitOutcome = Exclude<SiteVisitStatus, "Scheduled">;
 
 export type MoveStageInput = {
   leadId: string;
@@ -106,8 +163,20 @@ type LeadsContextValue = {
   currentUser: string;
   owners: string[];
   isDemo: boolean;
+  /** UI hint only; the server enforces what each role may see and save. */
+  role: StaffRole;
+  isManager: boolean;
   openTasksCount: number;
   overdueLeadsCount: number;
+  /** Open leads with a follow-up due today or earlier, most overdue first. */
+  dueFollowUps: Lead[];
+  scheduleSiteVisit: (input: ScheduleSiteVisitInput) => void;
+  recordSiteVisitOutcome: (
+    leadId: string,
+    visitId: string,
+    outcome: SiteVisitOutcome,
+    feedback: string,
+  ) => void;
   moveLeadStage: (input: MoveStageInput) => void;
   reorderLead: (leadId: string, stage: LeadStage, targetIndex: number) => void;
   bulkMoveLeadStage: (leadIds: string[], toStage: LeadStage, reason: string) => void;
@@ -260,11 +329,13 @@ function placeLeadAtStageIndex(
 }
 
 export function LeadsProvider({ children }: { children: React.ReactNode }) {
-  const leads = useSyncExternalStore(
+  const storedLeads = useSyncExternalStore(
     subscribeStore,
     getLeadsSnapshot,
     getServerLeadsSnapshot,
   );
+  const todayStr = localDateString();
+  const leads = useMemo(() => withLiveFollowUps(storedLeads, todayStr), [storedLeads, todayStr]);
   const integrations = useSyncExternalStore(
     subscribeStore,
     getIntegrationsSnapshot,
@@ -816,11 +887,21 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
 
   const addLead = useCallback((input: NewLeadInput): Lead => {
     const ts = nowIso();
+    const signedIn = Boolean(getStaffName());
+    let owner = input.owner;
+    if (signedIn && getStaffRole() === "sales") {
+      // Sales staff can only create leads for themselves; the server rejects anything else.
+      owner = currentUser();
+    } else if (owner === AUTO_ASSIGN) {
+      const candidates = signedIn ? getSalesStaffNames() : [...OWNERS];
+      owner = pickLeastBusyOwner(getLeadsSnapshot(), candidates) ?? currentUser();
+    }
     const recordStatus: LeadRecordStatus =
       input.stage === "Booked" ? "Won" : input.stage === "Lost" ? "Lost" : "Open";
     const nextFollowUp = input.nextFollowUp ?? ts.slice(0, 10);
     const followMeta = computeFollowUpMeta(nextFollowUp, recordStatus);
     const budgetMap: Record<Lead["budgetRange"], number> = {
+      "": 0,
       "upto 50L": 4500000,
       "50L-1CR": 8000000,
       "1CR-2CR": 15500000,
@@ -861,7 +942,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       source: input.source,
       stage: input.stage,
       recordStatus,
-      owner: input.owner,
+      owner,
       createdAt: ts,
       updatedAt: ts,
       daysInPipeline: 0,
@@ -889,6 +970,16 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           description: input.initialNote?.trim() || undefined,
           timestamp: ts,
         },
+        ...(input.owner === AUTO_ASSIGN && owner !== currentUser()
+          ? [{
+              id: makeId("act"),
+              kind: "owner_change" as const,
+              actor: currentUser(),
+              title: "Lead auto-assigned to the least busy salesperson",
+              toValue: owner,
+              timestamp: ts,
+            }]
+          : []),
       ],
       tasks: [],
       files: [],
@@ -897,6 +988,126 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     setLeads((prev) => [newLead, ...prev]);
     return newLead;
   }, []);
+
+  const scheduleSiteVisit = useCallback(
+    ({ leadId, date, time, project, assignee, notes }: ScheduleSiteVisitInput) => {
+      const ts = nowIso();
+      setLeads((prev) =>
+        prev.map((lead) => {
+          if (lead.id !== leadId) return lead;
+          const visits = lead.siteVisits ?? [];
+          // Booking again while a visit is still pending replaces it as a reschedule.
+          const pending = visits.find((v) => v.status === "Scheduled");
+          const visit: SiteVisit = {
+            id: makeId("visit"),
+            date,
+            time,
+            project,
+            assignee,
+            status: "Scheduled",
+            notes: notes?.trim() || undefined,
+            createdBy: currentUser(),
+            createdAt: ts,
+          };
+          const toStage: LeadStage = pending ? "Rescheduled" : "Site Visit Scheduled";
+          const nextStatus: LeadRecordStatus = "Open";
+          const meta = computeFollowUpMeta(date, nextStatus);
+          const when = `${date} ${time}`;
+          return {
+            ...lead,
+            stage: toStage,
+            recordStatus: nextStatus,
+            nextFollowUp: date,
+            ...meta,
+            siteVisitScheduledOn: `${when} · ${project}`,
+            updatedAt: ts,
+            siteVisits: [
+              visit,
+              ...visits.map((v) =>
+                v.id === pending?.id ? { ...v, status: "Cancelled" as const, completedAt: ts } : v,
+              ),
+            ],
+            activities: [
+              {
+                id: makeId("act"),
+                kind: "site_visit",
+                actor: currentUser(),
+                title: `${currentUser()} ${pending ? "rescheduled" : "scheduled"} a site visit`,
+                description: `${when} at ${project} with ${assignee}${visit.notes ? ` — ${visit.notes}` : ""}`,
+                fromValue: lead.stage,
+                toValue: toStage,
+                timestamp: ts,
+              },
+              ...lead.activities,
+            ],
+          };
+        }),
+      );
+    },
+    [],
+  );
+
+  const recordSiteVisitOutcome = useCallback(
+    (leadId: string, visitId: string, outcome: SiteVisitOutcome, feedback: string) => {
+      const ts = nowIso();
+      const cleanFeedback = feedback.trim();
+      setLeads((prev) =>
+        prev.map((lead) => {
+          const visit = lead.siteVisits?.find((v) => v.id === visitId);
+          if (lead.id !== leadId || !visit || visit.status !== "Scheduled") return lead;
+          // Completed visits move on; no-shows need a callback; cancellations keep the stage.
+          const toStage: LeadStage =
+            outcome === "Completed"
+              ? "Site Visit Completed"
+              : outcome === "No-show"
+                ? "Follow Up / Callback"
+                : lead.stage;
+          const nextFollowUp = outcome === "Cancelled" ? lead.nextFollowUp : localDateString(new Date(Date.now() + 86_400_000));
+          const meta = computeFollowUpMeta(nextFollowUp, lead.recordStatus);
+          const summary = `Site visit ${outcome.toLowerCase()} (${visit.date} ${visit.time}, ${visit.project})`;
+          return {
+            ...lead,
+            stage: toStage,
+            nextFollowUp,
+            ...meta,
+            siteVisitScheduledOn: outcome === "Completed" ? `Visited ${visit.date}` : "Not scheduled",
+            updatedAt: ts,
+            siteVisits: lead.siteVisits!.map((v) =>
+              v.id === visitId
+                ? { ...v, status: outcome, feedback: cleanFeedback || undefined, completedAt: ts }
+                : v,
+            ),
+            notes: cleanFeedback
+              ? [
+                  {
+                    id: makeId("note"),
+                    author: currentUser(),
+                    createdAt: ts,
+                    category: "Site Visit" as const,
+                    content: `${summary}: ${cleanFeedback}`,
+                    ...(toStage !== lead.stage && { stageTransition: { from: lead.stage, to: toStage } }),
+                  },
+                  ...lead.notes,
+                ]
+              : lead.notes,
+            activities: [
+              {
+                id: makeId("act"),
+                kind: "site_visit",
+                actor: currentUser(),
+                title: `${currentUser()} marked a site visit as ${outcome}`,
+                description: cleanFeedback ? `${summary} — ${cleanFeedback}` : summary,
+                ...(toStage !== lead.stage && { fromValue: lead.stage, toValue: toStage }),
+                timestamp: ts,
+              },
+              ...lead.activities,
+            ],
+          };
+        }),
+      );
+    },
+    [],
+  );
 
   const deleteLead = useCallback((leadId: string) => {
     setLeads((prev) => prev.filter((l) => l.id !== leadId));
@@ -939,6 +1150,21 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     [leads],
   );
 
+  const dueFollowUps = useMemo(
+    () =>
+      leads
+        .filter(
+          (l) =>
+            l.recordStatus === "Open" &&
+            (l.followUpState === "Overdue" || l.followUpState === "Today"),
+        )
+        .sort((a, b) => a.nextFollowUp.localeCompare(b.nextFollowUp)),
+    [leads],
+  );
+
+  // Demo mode (no database) behaves as a manager so every screen can be tried.
+  const role: StaffRole = getStaffName() ? getStaffRole() : "manager";
+
   const owners = useMemo(() =>
     getStaffName()
       ? Array.from(new Set([...getStaffNames(), ...leads.map((lead) => lead.owner)]))
@@ -952,8 +1178,13 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       currentUser: currentUser(),
       owners,
       isDemo: !getStaffName(),
+      role,
+      isManager: role === "manager",
       openTasksCount,
       overdueLeadsCount,
+      dueFollowUps,
+      scheduleSiteVisit,
+      recordSiteVisitOutcome,
       moveLeadStage,
       reorderLead,
       bulkMoveLeadStage,
@@ -980,8 +1211,12 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       leads,
       integrations,
       owners,
+      role,
       openTasksCount,
       overdueLeadsCount,
+      dueFollowUps,
+      scheduleSiteVisit,
+      recordSiteVisitOutcome,
       moveLeadStage,
       reorderLead,
       bulkMoveLeadStage,

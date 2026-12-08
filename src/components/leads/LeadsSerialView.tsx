@@ -82,7 +82,7 @@ export function LeadsSerialView({
                     </span>
                     <span className="inline-flex items-center gap-1 truncate">
                       <Building2 className="size-3 text-zinc-400" />
-                      {lead.projectsInterestedIn} · {lead.requirementType} ({lead.budgetRange})
+                      {[lead.projectsInterestedIn, lead.requirementType, lead.budgetRange].filter(Boolean).join(" · ") || lead.source}
                     </span>
                   </div>
 
