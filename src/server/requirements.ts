@@ -1,5 +1,24 @@
 import type { Pool } from "pg";
-import type { RequirementListResponse, RequirementRecord } from "@/lib/requirements";
+import type { RequirementInput, RequirementListResponse, RequirementRecord } from "@/lib/requirements";
+
+/** Editable columns, in RequirementInput key order. */
+export const REQUIREMENT_INPUT_COLUMNS: Record<keyof RequirementInput, string> = {
+  purpose: "purpose", category: "category", propertyType: "property_type", clientName: "client_name",
+  mobile: "mobile", email: "email", contactCode: "contact_code", beds: "beds", budgetMin: "budget_min",
+  budgetMax: "budget_max", areas: "areas", city: "city", status: "status", assignedTo: "assigned_to",
+  source: "source", comments: "comments",
+};
+const INPUT_KEYS = Object.keys(REQUIREMENT_INPUT_COLUMNS) as (keyof RequirementInput)[];
+export const REQUIREMENT_COLUMN_LIST = INPUT_KEYS.map((k) => REQUIREMENT_INPUT_COLUMNS[k]);
+
+export function requirementValues(input: RequirementInput) {
+  return INPUT_KEYS.map((k) => (k === "contactCode" ? input[k] || null : input[k]));
+}
+
+/** Stage follows status so the old CRM's Stage column stays meaningful. */
+export function stageFor(status: string) {
+  return status === "Won" ? "Closed-Won" : status === "Dead" ? "Closed-Dead" : "New";
+}
 
 const num = (v: unknown) => (v == null ? null : Number(v));
 const str = (v: unknown) => String(v ?? "");
@@ -72,7 +91,7 @@ export function parseRequirementQuery(url: URL): RequirementQuery {
 const SEARCH = ["enquiry_code", "client_name", "mobile", "alt_mobile", "email", "areas", "locality", "preferred_projects", "comments"];
 
 export async function listRequirements(pool: Pool, query: RequirementQuery): Promise<RequirementListResponse> {
-  const where: string[] = [];
+  const where: string[] = ["deleted_at IS NULL"];
   const values: unknown[] = [];
   const add = (v: unknown) => `$${values.push(v)}`;
   if (query.contactCode) where.push(`contact_code = ${add(query.contactCode)}`);
@@ -86,7 +105,7 @@ export async function listRequirements(pool: Pool, query: RequirementQuery): Pro
     const term = add(`%${query.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
     where.push(`(${SEARCH.map((c) => `${c} ILIKE ${term}`).join(" OR ")})`);
   }
-  const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const sqlWhere = `WHERE ${where.join(" AND ")}`;
 
   const [count, rows, assignees, statuses] = await Promise.all([
     pool.query(`SELECT count(*)::int AS n FROM propdesk.requirements ${sqlWhere}`, values),
@@ -95,8 +114,8 @@ export async function listRequirements(pool: Pool, query: RequirementQuery): Pro
        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
       values,
     ),
-    pool.query("SELECT DISTINCT assigned_to AS v FROM propdesk.requirements WHERE assigned_to <> '' ORDER BY 1 LIMIT 200"),
-    pool.query("SELECT DISTINCT status AS v FROM propdesk.requirements WHERE status <> '' ORDER BY 1 LIMIT 50"),
+    pool.query("SELECT DISTINCT assigned_to AS v FROM propdesk.requirements WHERE deleted_at IS NULL AND assigned_to <> '' ORDER BY 1 LIMIT 200"),
+    pool.query("SELECT DISTINCT status AS v FROM propdesk.requirements WHERE deleted_at IS NULL AND status <> '' ORDER BY 1 LIMIT 50"),
   ]);
   return {
     items: rows.rows.map(toRequirement),

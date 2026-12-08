@@ -80,7 +80,7 @@ export function parseContactQuery(url: URL): ContactQuery {
 const SEARCH = ["client_code", "display_name", "first_name", "last_name", "company", "mobile", "alt_mobile", "office_phone", "email", "alt_email", "city", "area"];
 
 export async function listContacts(pool: Pool, query: ContactQuery): Promise<ContactListResponse> {
-  const where: string[] = [];
+  const where: string[] = ["deleted_at IS NULL"];
   const values: unknown[] = [];
   const add = (v: unknown) => `$${values.push(v)}`;
   if (query.codes.length) where.push(`client_code = ANY(${add(query.codes)}::text[])`);
@@ -90,7 +90,7 @@ export async function listContacts(pool: Pool, query: ContactQuery): Promise<Con
   }
   if (query.assignedTo) where.push(`assigned_to = ${add(query.assignedTo)}`);
   if (query.source) where.push(`source_channel = ${add(query.source)}`);
-  const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const sqlWhere = `WHERE ${where.join(" AND ")}`;
 
   const [count, rows, assignees, sources] = await Promise.all([
     pool.query(`SELECT count(*)::int AS n FROM propdesk.contacts ${sqlWhere}`, values),
@@ -99,8 +99,8 @@ export async function listContacts(pool: Pool, query: ContactQuery): Promise<Con
        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
       values,
     ),
-    pool.query("SELECT DISTINCT assigned_to AS v FROM propdesk.contacts WHERE assigned_to <> '' ORDER BY 1 LIMIT 200"),
-    pool.query("SELECT DISTINCT source_channel AS v FROM propdesk.contacts WHERE source_channel <> '' ORDER BY 1 LIMIT 200"),
+    pool.query("SELECT DISTINCT assigned_to AS v FROM propdesk.contacts WHERE deleted_at IS NULL AND assigned_to <> '' ORDER BY 1 LIMIT 200"),
+    pool.query("SELECT DISTINCT source_channel AS v FROM propdesk.contacts WHERE deleted_at IS NULL AND source_channel <> '' ORDER BY 1 LIMIT 200"),
   ]);
   return {
     items: rows.rows.map(toContact),

@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Pencil, Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ExportButton } from "@/components/ExportButton";
+import { useLeadsStore } from "@/components/LeadsProvider";
+import type { Lead } from "@/lib/data";
 import { formatDate, getInitials } from "@/lib/format";
 import { contactName, type ContactListResponse, type ContactRecord } from "@/lib/contacts";
-import { fetchContacts } from "./api";
+import { fetchContacts, removeContact } from "./api";
 import { ContactFormModal } from "./ContactFormModal";
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -36,6 +40,29 @@ export function ContactsView() {
   const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState<FormState>(null);
   const [goTo, setGoTo] = useState("");
+  const { leads, isManager } = useLeadsStore();
+
+  // Leads linked to each contact (by client code); sales staff only see their own leads here.
+  const leadsByContact = useMemo(() => {
+    const map = new Map<string, Lead[]>();
+    for (const lead of leads) {
+      if (!lead.contactCode) continue;
+      map.set(lead.contactCode, [...(map.get(lead.contactCode) ?? []), lead]);
+    }
+    return map;
+  }, [leads]);
+
+  async function remove(c: ContactRecord) {
+    if (!window.confirm(`Remove ${contactName(c)} from Contacts?`)) return;
+    try {
+      await removeContact(c.id);
+      setReloadKey((k) => k + 1);
+      setNotice("Contact removed.");
+      setTimeout(() => setNotice(""), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove the contact.");
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -92,6 +119,8 @@ export function ContactsView() {
             {data ? `${total.toLocaleString("en-IN")} ${filtered ? "matching contacts" : "contacts in your client list"}.` : "Loading contacts…"}
           </p>
         </div>
+        <div className="flex items-center gap-2">
+        {isManager && <ExportButton url="/api/contacts" params={{ q: query, assignedTo, source }} />}
         <button
           type="button"
           onClick={() => setForm({ mode: "add" })}
@@ -100,6 +129,7 @@ export function ContactsView() {
           <Plus className="size-4" aria-hidden />
           Add contact
         </button>
+        </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -154,19 +184,20 @@ export function ContactsView() {
                 <th scope="col" className="px-4 py-3">Client</th>
                 <th scope="col" className="px-4 py-3">Mobile</th>
                 <th scope="col" className="px-4 py-3">Email</th>
+                <th scope="col" className="px-4 py-3">Leads</th>
                 <th scope="col" className="px-4 py-3">Source</th>
                 <th scope="col" className="px-4 py-3">Assigned to</th>
                 <th scope="col" className="px-4 py-3">Created</th>
-                <th scope="col" className="px-4 py-3 text-right">Edit</th>
+                <th scope="col" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className={`divide-y divide-slate-100 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
               {!data && loading && Array.from({ length: 6 }, (_, i) => (
-                <tr key={i}><td colSpan={7} className="px-4 py-3"><div className="h-8 animate-pulse rounded bg-slate-100" /></td></tr>
+                <tr key={i}><td colSpan={8} className="px-4 py-3"><div className="h-8 animate-pulse rounded bg-slate-100" /></td></tr>
               ))}
               {data && items.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-16 text-center">
+                  <td colSpan={8} className="px-4 py-16 text-center">
                     <p className="text-[14px] font-medium text-slate-900">No contacts found</p>
                     <p className="mt-1 text-[13px] text-slate-500">{filtered ? "Try another search or filter." : "Add your first contact."}</p>
                   </td>
@@ -190,10 +221,27 @@ export function ContactsView() {
                     {c.altMobile && <p className="text-[11.5px] text-slate-400">{c.altMobile}</p>}
                   </td>
                   <td className="max-w-[220px] truncate px-4 py-3 text-slate-600">{c.email || dash}</td>
+                  <td className="px-4 py-3">
+                    {leadsByContact.get(c.clientCode)?.length ? (
+                      <ul className="space-y-0.5">
+                        {leadsByContact.get(c.clientCode)!.slice(0, 3).map((l) => (
+                          <li key={l.id}>
+                            <Link href={`/leads?leadId=${encodeURIComponent(l.id)}`} className="text-[12.5px] font-medium text-blue-600 hover:underline">
+                              {l.name}
+                            </Link>
+                            <span className="text-[11px] text-slate-400"> · {l.stage}</span>
+                          </li>
+                        ))}
+                        {leadsByContact.get(c.clientCode)!.length > 3 && (
+                          <li className="text-[11px] text-slate-400">+{leadsByContact.get(c.clientCode)!.length - 3} more</li>
+                        )}
+                      </ul>
+                    ) : dash}
+                  </td>
                   <td className="px-4 py-3 text-slate-600">{c.sourceChannel || dash}</td>
                   <td className="px-4 py-3 text-slate-600">{c.assignedTo || dash}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDate(c.createdAt)}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
                     <button
                       type="button"
                       onClick={() => setForm({ mode: "edit", contact: c })}
@@ -202,6 +250,16 @@ export function ContactsView() {
                     >
                       <Pencil className="size-4" aria-hidden />
                     </button>
+                    {isManager && (
+                      <button
+                        type="button"
+                        onClick={() => remove(c)}
+                        aria-label={`Remove ${contactName(c)}`}
+                        className="inline-grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

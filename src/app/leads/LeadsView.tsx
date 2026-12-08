@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { csvFileName, toCsv } from "@/lib/csv";
 import {
   ArrowDownUp,
   ChevronDown,
@@ -201,46 +202,24 @@ export function LeadsView() {
   ]);
 
   function exportCsv() {
-    const header = [
-      "ID",
-      "Name",
-      "Phone",
-      "Email",
-      "Stage",
-      "Status",
-      "Source",
-      "Owner",
-      "Project",
-      "Budget",
-      "Notes Count",
-    ];
-    const rows = filteredLeads.map((l) =>
-      [
-        l.id,
-        l.name,
-        l.phone,
-        l.email,
-        l.stage,
-        l.recordStatus,
-        l.source,
-        l.owner,
-        l.projectsInterestedIn,
-        l.budgetRange,
-        String(l.notes.length),
-      ]
-        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
-        .join(","),
+    const csv = toCsv(
+      ["ID", "Name", "Phone", "Email", "City", "Stage", "Status reason", "Status", "Source", "Sub source", "Owner",
+        "Project", "Budget", "Timeline", "Contact code", "Notes count", "Created", "Updated"],
+      filteredLeads.map((l) => [
+        l.id, l.name, l.phone, l.email, l.city, l.stage, l.statusReason ?? "", l.recordStatus, l.source,
+        l.subSource ?? "", l.owner, l.projectsInterestedIn, l.budgetRange, l.buyingTimeline, l.contactCode ?? "",
+        l.notes.length, l.createdAt.slice(0, 10), l.updatedAt.slice(0, 10),
+      ]),
     );
-    const csv = [header.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "propdesk-leads-export.csv";
+    a.download = csvFileName("leads");
     a.click();
     URL.revokeObjectURL(url);
     setMoreMenuOpen(false);
   }
+
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 lg:px-6">

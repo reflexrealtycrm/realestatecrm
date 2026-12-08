@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportButton } from "@/components/ExportButton";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -238,6 +239,8 @@ export function PropertiesView() {
             {data ? `${data.counts.views.all.toLocaleString("en-IN")} properties in your inventory.` : "Loading inventory…"}
           </p>
         </div>
+        <div className="flex items-center gap-2">
+        {isManager && <ExportButton url="/api/properties" params={{ view, category, q: query, ...filters }} />}
         <button
           type="button"
           onClick={() => setForm({ mode: "add" })}
@@ -246,6 +249,7 @@ export function PropertiesView() {
           <Plus className="size-4" aria-hidden />
           Add property
         </button>
+        </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs">

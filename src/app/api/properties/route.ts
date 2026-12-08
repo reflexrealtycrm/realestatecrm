@@ -1,4 +1,6 @@
-import { validatePropertyInput } from "@/lib/properties";
+import { EMPTY_PROPERTY as EXPORT_SAMPLE, validatePropertyInput, type PropertyInput } from "@/lib/properties";
+import { MAX_EXPORT_ROWS } from "@/lib/csv";
+import { csvResponse, wantsCsv } from "@/server/csv";
 import {
   INPUT_COLUMNS,
   authorize,
@@ -14,7 +16,20 @@ const noStore = { "Cache-Control": "private, no-store" };
 export async function GET(request: Request) {
   const access = await authorize(request, { mutation: false });
   if (access instanceof Response) return access;
-  const result = await listProperties(access.pool, parseListQuery(new URL(request.url)));
+  const query = parseListQuery(new URL(request.url));
+  if (wantsCsv(request)) {
+    if (!access.isManager) return jsonError("Only a manager can export.", 403);
+    const { items } = await listProperties(access.pool, { ...query, page: 1, pageSize: MAX_EXPORT_ROWS });
+    const keys = Object.keys(EXPORT_SAMPLE) as (keyof PropertyInput)[];
+    // "carpetAreaSqft" → "Carpet area sqft"
+    const label = (k: string) => k.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+    return csvResponse(
+      "properties",
+      ["Property code", ...keys.map(label), "Created"],
+      items.map((p) => [p.propertyCode, ...keys.map((k) => p[k]), p.createdAt.slice(0, 10)]),
+    );
+  }
+  const result = await listProperties(access.pool, query);
   return Response.json(result, { headers: noStore });
 }
 

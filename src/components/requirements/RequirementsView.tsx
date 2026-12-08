@@ -1,22 +1,16 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Search } from "lucide-react";
+import { ExportButton } from "@/components/ExportButton";
+import { useLeadsStore } from "@/components/LeadsProvider";
 import { formatDate } from "@/lib/format";
 import { formatBudget, type RequirementListResponse, type RequirementRecord } from "@/lib/requirements";
+import { closeRequirement, fetchRequirements, removeRequirement } from "./api";
+import { RequirementFormModal } from "./RequirementFormModal";
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const dash = <span className="text-slate-300">—</span>;
-
-async function fetchRequirements(params: Record<string, string | number>, signal?: AbortSignal) {
-  const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-  const response = await fetch(`/api/requirements?${qs}`, { cache: "no-store", signal });
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(data?.error ?? `Request failed (${response.status}).`);
-  }
-  return (await response.json()) as RequirementListResponse;
-}
 
 export function statusTone(status: string) {
   if (status === "Active") return "bg-emerald-50 text-emerald-700 ring-emerald-600/20";
@@ -42,6 +36,34 @@ export function RequirementsView() {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [form, setForm] = useState<{ mode: "add" } | { mode: "edit"; requirement: RequirementRecord } | null>(null);
+  const [notice, setNotice] = useState("");
+  const { isManager } = useLeadsStore();
+
+  const flash = (message: string) => {
+    setNotice(message);
+    setTimeout(() => setNotice(""), 3000);
+  };
+  const replace = (saved: RequirementRecord) =>
+    setData((prev) => prev && { ...prev, items: prev.items.map((r) => (r.id === saved.id ? saved : r)) });
+
+  async function act(r: RequirementRecord, action: "Won" | "Dead" | "reopen" | "remove") {
+    setMenu(null);
+    if (action === "remove" && !window.confirm(`Remove the requirement for ${r.clientName || "this client"}?`)) return;
+    try {
+      if (action === "remove") {
+        await removeRequirement(r.id);
+        setReloadKey((k) => k + 1);
+        flash("Requirement removed.");
+      } else {
+        replace(await closeRequirement(r.id, action === "reopen" ? null : action));
+        flash(action === "reopen" ? "Requirement reopened." : `Requirement closed as ${action === "Won" ? "won" : "lost"}.`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the requirement.");
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -88,11 +110,24 @@ export function RequirementsView() {
 
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-4 p-4 lg:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Requirements</h2>
         <p className="mt-0.5 text-[13px] text-slate-500">
           {data ? `${total.toLocaleString("en-IN")} ${query || anyFilter ? "matching requirements" : "client requirements to buy or rent"}.` : "Loading requirements…"}
         </p>
+      </div>
+        <div className="flex items-center gap-2">
+          {isManager && <ExportButton url="/api/requirements" params={{ q: query, ...filters }} />}
+          <button
+            type="button"
+            onClick={() => setForm({ mode: "add" })}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700"
+          >
+            <Plus className="size-4" aria-hidden />
+            Add requirement
+          </button>
+        </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -147,10 +182,10 @@ export function RequirementsView() {
           </label>
         </div>
 
-        {error && (
-          <p role="alert" className="flex items-center justify-between bg-red-50 px-4 py-2 text-[12.5px] text-red-700">
-            {error}
-            <button type="button" onClick={() => { setError(""); setReloadKey((k) => k + 1); }} className="font-medium underline">Retry</button>
+        {(error || notice) && (
+          <p role={error ? "alert" : "status"} className={`flex items-center justify-between px-4 py-2 text-[12.5px] ${error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
+            {error || notice}
+            {error && <button type="button" onClick={() => { setError(""); setReloadKey((k) => k + 1); }} className="font-medium underline">Retry</button>}
           </p>
         )}
 
@@ -164,7 +199,7 @@ export function RequirementsView() {
                 <th scope="col" className="px-4 py-3">Status</th>
                 <th scope="col" className="px-4 py-3">Assigned to</th>
                 <th scope="col" className="px-4 py-3">Created</th>
-                <th scope="col" className="px-4 py-3"><span className="sr-only">Notes</span></th>
+                <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className={`divide-y divide-slate-100 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
@@ -202,7 +237,36 @@ export function RequirementsView() {
                     </td>
                     <td className="px-4 py-3 text-slate-600">{r.assignedTo || dash}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDate(r.createdAt)}</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="relative whitespace-nowrap px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setMenu(menu === r.id ? null : r.id)}
+                        aria-haspopup="menu"
+                        aria-expanded={menu === r.id}
+                        aria-label={`Actions for ${r.clientName}`}
+                        className="inline-grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <MoreHorizontal className="size-4" aria-hidden />
+                      </button>
+                      {menu === r.id && (
+                        <>
+                          <div className="fixed inset-0 z-10" onClick={() => setMenu(null)} aria-hidden />
+                          <div role="menu" className="absolute right-12 top-2 z-20 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-left text-[12.5px] shadow-lg">
+                            <button type="button" role="menuitem" onClick={() => { setMenu(null); setForm({ mode: "edit", requirement: r }); }} className="block w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50">Edit</button>
+                            {r.status === "Won" || r.status === "Dead" ? (
+                              <button type="button" role="menuitem" onClick={() => act(r, "reopen")} className="block w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50">Reopen</button>
+                            ) : (
+                              <>
+                                <button type="button" role="menuitem" onClick={() => act(r, "Won")} className="block w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50">Close as won</button>
+                                <button type="button" role="menuitem" onClick={() => act(r, "Dead")} className="block w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50">Close as lost</button>
+                              </>
+                            )}
+                            {isManager && (
+                              <button type="button" role="menuitem" onClick={() => act(r, "remove")} className="block w-full border-t border-slate-100 px-3 py-1.5 text-left text-red-600 hover:bg-red-50">Remove</button>
+                            )}
+                          </div>
+                        </>
+                      )}
                       {r.comments && (
                         <button
                           type="button"
@@ -239,6 +303,19 @@ export function RequirementsView() {
           </nav>
         </div>
       </div>
+
+      {form && (
+        <RequirementFormModal
+          initial={form.mode === "edit" ? form.requirement : undefined}
+          onCancel={() => setForm(null)}
+          onSaved={(saved) => {
+            setForm(null);
+            if (form.mode === "edit") replace(saved);
+            else setReloadKey((k) => k + 1);
+            flash(form.mode === "edit" ? "Requirement updated." : "Requirement added.");
+          }}
+        />
+      )}
     </div>
   );
 }

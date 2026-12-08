@@ -10,7 +10,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     const data = await response.json().catch(() => null);
     throw new Error(data?.error ?? `Request failed (${response.status}).`);
   }
-  return (await response.json()) as T;
+  return (response.status === 204 ? null : await response.json()) as T;
 }
 
 export function fetchContacts(params: Record<string, string | number>, signal?: AbortSignal) {
@@ -24,4 +24,8 @@ export function createContact(contact: ContactInput) {
 
 export function updateContact(id: string, contact: ContactInput) {
   return request<ContactRecord>(`/api/contacts/${id}`, { method: "PATCH", body: JSON.stringify({ contact }) });
+}
+
+export function removeContact(id: string) {
+  return request<null>(`/api/contacts/${id}`, { method: "DELETE" });
 }

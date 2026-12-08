@@ -35,4 +35,6 @@ export const CONTACTS_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS contacts_created_idx ON propdesk.contacts (created_at DESC, id);
   CREATE INDEX IF NOT EXISTS contacts_mobile_idx ON propdesk.contacts (mobile);
   CREATE INDEX IF NOT EXISTS contacts_import_batch_idx ON propdesk.contacts (import_batch);
+  -- Soft delete: removed contacts are hidden but can be restored.
+  ALTER TABLE propdesk.contacts ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 `;
