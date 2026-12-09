@@ -4,6 +4,7 @@ import { PROPERTIES_SCHEMA_SQL } from "../src/server/properties-schema.mjs";
 import { CONTACTS_SCHEMA_SQL } from "../src/server/contacts-schema.mjs";
 import { REQUIREMENTS_SCHEMA_SQL } from "../src/server/requirements-schema.mjs";
 import { HELP_SCHEMA_SQL } from "../src/server/help-schema.mjs";
+import { RECYCLE_BIN_SCHEMA_SQL } from "../src/server/recycle-bin-schema.mjs";
 
 let pool;
 try {
@@ -39,6 +40,7 @@ try {
     await client.query(CONTACTS_SCHEMA_SQL);
     await client.query(REQUIREMENTS_SCHEMA_SQL);
     await client.query(HELP_SCHEMA_SQL);
+    await client.query(RECYCLE_BIN_SCHEMA_SQL);
     await client.query("COMMIT");
     console.log("CRM and staff authentication tables are ready.");
   } catch (error) {

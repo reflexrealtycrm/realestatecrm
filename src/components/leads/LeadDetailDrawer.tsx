@@ -303,11 +303,13 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                   <StickyNote className="size-3.5 text-[#6d28d9]" />
                   Add Note / Extra Info
                 </button>
-                {isManager && (
+                {/* Sales staff only ever see their own leads, so they may delete any lead shown. */}
+                {(isManager || lead.owner === currentUser) && (
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
+                      if (!window.confirm(`Delete the lead "${lead.name}"? It moves to the Recycle Bin, where a manager can restore it.`)) return;
                       deleteLead(lead.id);
                       onClose();
                     }}

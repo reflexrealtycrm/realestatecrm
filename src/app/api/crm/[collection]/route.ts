@@ -13,8 +13,12 @@ async function authorize(request: Request, context: RouteContext<"/api/crm/[coll
   const { auth, pool } = getServerServices();
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return Response.json({ error: "Sign in required" }, { status: 401 });
-  const role = normalizeRole((session.user as { role?: unknown }).role);
-  return { collection, pool: pool as Pool, user: session.user, role };
+  const rawRole = (session.user as { role?: unknown }).role;
+  const role = normalizeRole(rawRole);
+  return {
+    collection, pool: pool as Pool, user: session.user, role,
+    rawRole: typeof rawRole === "string" ? rawRole : null,
+  };
 }
 
 /** Sales staff only ever see, and may only save, leads they own. */
@@ -78,7 +82,7 @@ export async function PUT(request: Request, context: RouteContext<"/api/crm/[col
   const conflict = () =>
     Response.json({ error: "Another staff member saved changes. Refresh before editing." }, { status: 409 });
 
-  if (access.collection !== "leads" || access.role === "manager") {
+  if (access.collection !== "leads") {
     const result = await access.pool.query(
       `UPDATE propdesk.collections
        SET records = $1::jsonb, revision = revision + 1, updated_at = now()
@@ -88,11 +92,13 @@ export async function PUT(request: Request, context: RouteContext<"/api/crm/[col
     return result.rowCount ? Response.json(result.rows[0]) : conflict();
   }
 
-  // Sales staff send only their own leads. Merge them back into the full list
-  // under a row lock, so other people's leads are kept and cannot be touched.
+  // Leads are saved under a row lock so any lead missing from the new list can be
+  // copied to the Recycle Bin first. Sales staff send only their own leads: they are
+  // merged back with everyone else's, so other people's leads cannot be touched.
   const userName = access.user.name;
+  const isManager = access.role === "manager";
   const submitted = data.records as LeadRecord[];
-  if (submitted.some((record) => !isOwnLead(record, userName))) {
+  if (!isManager && submitted.some((record) => !isOwnLead(record, userName))) {
     return Response.json({ error: "Only a manager can assign leads to other staff." }, { status: 403 });
   }
   const client = await access.pool.connect();
@@ -106,18 +112,31 @@ export async function PUT(request: Request, context: RouteContext<"/api/crm/[col
       await client.query("ROLLBACK");
       return conflict();
     }
-    const others = row.records.filter((record) => !isOwnLead(record, userName));
+    const visible = isManager ? row.records : row.records.filter((r) => isOwnLead(r, userName));
+    const others = isManager ? [] : row.records.filter((r) => !isOwnLead(r, userName));
     const otherIds = new Set(others.map((record) => record.id));
-    const removedOwnLead = row.records.some((record) =>
-      isOwnLead(record, userName) && !ids.has(record.id));
-    if (removedOwnLead || submitted.some((record) => otherIds.has(record.id))) {
+    if (submitted.some((record) => otherIds.has(record.id))) {
       await client.query("ROLLBACK");
-      return Response.json({ error: "Only a manager can delete or take over leads." }, { status: 403 });
+      return Response.json({ error: "Only a manager can take over leads." }, { status: 403 });
     }
     const merged = [...submitted, ...others];
     if (merged.length > 10000) {
       await client.query("ROLLBACK");
       return Response.json({ error: "Invalid CRM records" }, { status: 400 });
+    }
+    const removed = visible.filter((record) => !ids.has(record.id));
+    if (removed.length) {
+      await client.query(
+        `INSERT INTO propdesk.deleted_leads
+           (id, record, lead_name, owner, deleted_by_id, deleted_by_name, deleted_by_role)
+         SELECT r->>'id', r, coalesce(r->>'name', ''), r->>'owner', $2, $3, $4
+         FROM jsonb_array_elements($1::jsonb) AS r
+         ON CONFLICT (id) DO UPDATE SET record = EXCLUDED.record, lead_name = EXCLUDED.lead_name,
+           owner = EXCLUDED.owner, deleted_by_id = EXCLUDED.deleted_by_id,
+           deleted_by_name = EXCLUDED.deleted_by_name, deleted_by_role = EXCLUDED.deleted_by_role,
+           deleted_at = now(), reviewed_at = NULL`,
+        [JSON.stringify(removed), access.user.id, userName, access.rawRole],
+      );
     }
     const updated = await client.query(
       `UPDATE propdesk.collections

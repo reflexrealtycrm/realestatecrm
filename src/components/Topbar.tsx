@@ -8,6 +8,7 @@ import { getInitials } from "@/lib/format";
 import { MobileNav } from "./MobileNav";
 import { useLeadsStore } from "./LeadsProvider";
 import { FollowUpReminders, useFollowUpNotifications } from "./FollowUpReminders";
+import { DeleteAlertsList, useDeleteAlerts } from "./DeleteAlerts";
 
 export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: string }) {
   const { dueFollowUps, overdueLeadsCount, currentUser } = useLeadsStore();
@@ -15,6 +16,7 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
   const [profileOpen, setProfileOpen] = useState(false);
   const signOut = useSignOut();
   useFollowUpNotifications(dueFollowUps);
+  const { alerts: deleteAlerts, dismiss: dismissDeleteAlerts } = useDeleteAlerts();
 
   const dueCount = dueFollowUps.length;
   const shownFollowUps = dueFollowUps.slice(0, 6);
@@ -56,10 +58,15 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
             <button
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
-              aria-label="Notifications"
+              aria-label={deleteAlerts.length ? `Notifications, ${deleteAlerts.length} deleted leads` : "Notifications"}
               className="relative grid size-10 place-items-center rounded-xl text-[#3a3852] transition-colors hover:bg-white"
             >
               <Bell className="size-[19px]" strokeWidth={1.9} />
+              {dueCount === 0 && deleteAlerts.length > 0 && (
+                <span className="absolute -right-1 -top-1 grid min-w-[16px] place-items-center rounded-full bg-slate-950 px-1 text-[9px] font-bold leading-4 text-white">
+                  {deleteAlerts.length}
+                </span>
+              )}
               {dueCount > 0 && (
                 <span
                   className={`absolute -right-1 -top-1 grid min-w-[16px] place-items-center rounded-full px-1 text-[9px] font-bold leading-4 text-white ${
@@ -73,6 +80,11 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
 
             {notifOpen && (
               <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#ece9fb] bg-white p-3 shadow-[0_20px_50px_-20px_rgba(76,61,160,0.35)]">
+                <DeleteAlertsList
+                  alerts={deleteAlerts}
+                  onDismiss={() => void dismissDeleteAlerts()}
+                  onNavigate={() => setNotifOpen(false)}
+                />
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-xs font-semibold text-zinc-900">
                     Follow-ups due ({overdueLeadsCount} overdue · {dueCount - overdueLeadsCount} today)
