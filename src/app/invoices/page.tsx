@@ -183,7 +183,7 @@ export default function InvoicesPage() {
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#6d28d9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#5b21b6] md:col-span-2"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 md:col-span-2"
           >
             <Plus className="size-3.5" />
             New Invoice

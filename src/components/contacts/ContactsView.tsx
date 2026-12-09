@@ -124,7 +124,7 @@ export function ContactsView() {
         <button
           type="button"
           onClick={() => setForm({ mode: "add" })}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white shadow-xs hover:bg-red-700"
         >
           <Plus className="size-4" aria-hidden />
           Add contact

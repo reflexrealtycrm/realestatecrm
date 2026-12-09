@@ -337,7 +337,7 @@ export function AddLeadModal({ onCreate, onClose }: Props) {
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-[#6d28d9] px-4 py-1.5 text-[12.5px] font-medium text-white shadow-xs hover:bg-[#5b21b6]"
+              className="rounded-lg bg-red-600 px-4 py-1.5 text-[12.5px] font-medium text-white shadow-xs hover:bg-red-700"
             >
               Create Lead
             </button>

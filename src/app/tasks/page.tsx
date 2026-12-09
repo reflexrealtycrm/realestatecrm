@@ -37,7 +37,7 @@ export default function TasksPage() {
           </div>
           <Link
             href="/leads"
-            className="rounded-md bg-[#6d28d9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#5b21b6]"
+            className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
           >
             Go to Leads
           </Link>

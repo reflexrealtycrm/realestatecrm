@@ -391,7 +391,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
             <button
               type="button"
               onClick={() => setActivityMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#6d28d9] px-3 py-1.5 text-[12px] font-medium text-white shadow-xs hover:bg-[#5b21b6]"
+              className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-[12px] font-medium text-white shadow-xs hover:bg-red-700"
             >
               <span>Add Activity</span>
               <ChevronDown className="size-3.5" />
@@ -658,7 +658,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                 </select>
                 <button
                   type="submit"
-                  className="ml-auto rounded-md bg-[#6d28d9] px-3 py-1 text-[11.5px] font-medium text-white hover:bg-[#5b21b6]"
+                  className="ml-auto rounded-md bg-red-600 px-3 py-1 text-[11.5px] font-medium text-white hover:bg-red-700"
                 >
                   Add Task
                 </button>
@@ -730,7 +730,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
               <h3 className="text-[12.5px] font-semibold text-zinc-900">
                 Attached Documents ({lead.files.length})
               </h3>
-              <label className="cursor-pointer rounded-md bg-[#6d28d9] px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#5b21b6]">
+              <label className="cursor-pointer rounded-md bg-red-600 px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-red-700">
                 + Attach File
                 <input
                   type="file"

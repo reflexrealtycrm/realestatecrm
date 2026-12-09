@@ -259,7 +259,7 @@ export function LeadNotesTab({ lead }: { lead: Lead }) {
               !content.trim() &&
               !noteExtraRows.some((r) => r.label.trim() && r.value.trim())
             }
-            className="rounded-md bg-[#6d28d9] px-3 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-[#5b21b6] disabled:cursor-not-allowed disabled:opacity-45"
+            className="rounded-md bg-red-600 px-3 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-45"
           >
             Save Note
           </button>

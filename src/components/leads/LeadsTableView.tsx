@@ -101,7 +101,7 @@ export function LeadsTableView({
             <button
               type="button"
               onClick={() => setShowBulkStageForm(true)}
-              className="rounded-md bg-[#6d28d9] px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#5b21b6]"
+              className="rounded-md bg-red-600 px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-red-700"
             >
               Change Stage (with Reason)
             </button>

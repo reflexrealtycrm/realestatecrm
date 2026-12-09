@@ -176,7 +176,7 @@ export function RequirementFormModal({
           <button type="button" onClick={onCancel} disabled={saving} className="h-9 rounded-lg border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
             Cancel
           </button>
-          <button type="submit" disabled={saving} className="h-9 rounded-lg bg-blue-600 px-4 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 disabled:opacity-60">
+          <button type="submit" disabled={saving} className="h-9 rounded-lg bg-red-600 px-4 text-[13px] font-medium text-white shadow-xs hover:bg-red-700 disabled:opacity-60">
             {saving ? "Saving…" : initial ? "Save changes" : "Add requirement"}
           </button>
         </div>

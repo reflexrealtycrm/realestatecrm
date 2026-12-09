@@ -337,7 +337,7 @@ export function LeadsView() {
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#6d28d9] px-3 py-1.5 text-[12px] font-medium text-white shadow-xs transition-colors hover:bg-[#5b21b6]"
+            className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-[12px] font-medium text-white shadow-xs transition-colors hover:bg-red-700"
           >
             <Plus className="size-3.5" />
             <span>Add Leads</span>

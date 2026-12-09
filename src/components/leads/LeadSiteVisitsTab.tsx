@@ -124,7 +124,7 @@ export function LeadSiteVisitsTab({ lead }: { lead: Lead }) {
           />
         </label>
         {error && <p role="alert" className="text-[11px] text-rose-600">{error}</p>}
-        <button type="submit" className="rounded-md bg-[#6d28d9] px-3 py-1.5 text-[12px] font-medium text-white hover:bg-[#5b21b6]">
+        <button type="submit" className="rounded-md bg-red-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-red-700">
           {pending ? "Reschedule visit" : "Schedule visit"}
         </button>
       </form>
@@ -185,7 +185,7 @@ export function LeadSiteVisitsTab({ lead }: { lead: Lead }) {
                   />
                 </label>
                 <div className="flex gap-1.5">
-                  <button type="button" onClick={saveOutcome} className="rounded-md bg-[#6d28d9] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#5b21b6]">
+                  <button type="button" onClick={saveOutcome} className="rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-red-700">
                     Save as {outcomeFor.outcome}
                   </button>
                   <button type="button" onClick={() => { setOutcomeFor(null); setFeedback(""); }} className="rounded-md px-2.5 py-1 text-[11px] text-zinc-600 hover:bg-zinc-200">
