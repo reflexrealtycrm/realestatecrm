@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Copy, Plug, Search } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { Topbar } from "@/components/Topbar";
+import { SettingsTabs } from "../SettingsTabs";
 
 const MAGICBRICKS_PATH = "/api/integrations/magicbricks";
 const noSubscribe = () => () => {};
@@ -78,6 +79,7 @@ export default function IntegrationsPage() {
   return (
     <div className="flex flex-1 flex-col">
       <Topbar title="Integrations" breadcrumb="Settings /" />
+      <SettingsTabs />
 
       <div className="mx-auto w-full max-w-6xl space-y-5 p-4 lg:p-6">
         <div>

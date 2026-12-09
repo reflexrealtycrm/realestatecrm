@@ -17,7 +17,7 @@ const mobileLinks = [
   { label: "Reports", href: "/reports" },
   { label: "Notes", href: "/notes" },
   { label: "Tasks", href: "/tasks" },
-  { label: "Integrations", href: "/settings/integrations" },
+  { label: "Settings", href: "/settings" },
 ];
 
 export function MobileNav({ className = "" }: { className?: string }) {

@@ -44,8 +44,32 @@ export function getServerServices() {
     verification: { modelName: "propdesk_verification" },
     secret,
     baseURL: process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3001",
-    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: MIN_PASSWORD_LENGTH },
   });
   services = { auth, pool };
   return services;
+}
+
+export const MIN_PASSWORD_LENGTH = 12;
+
+/**
+ * Creates a staff login. Public sign-up stays disabled; this temporarily allows it for one call.
+ * Throws Error("EMAIL_TAKEN") if the email already has an account.
+ */
+export async function createStaffAccount({ email, name, password, role }) {
+  if (!STAFF_ROLES.includes(role)) throw new Error("INVALID_ROLE");
+  const { auth, pool } = getServerServices();
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await pool.query("SELECT 1 FROM propdesk_user WHERE lower(email) = $1", [normalizedEmail]);
+  if (existing.rowCount) throw new Error("EMAIL_TAKEN");
+  const provisioningAuth = betterAuth({
+    ...auth.options,
+    emailAndPassword: { ...auth.options.emailAndPassword, disableSignUp: false },
+  });
+  const { user } = await provisioningAuth.api.signUpEmail({
+    body: { email: normalizedEmail, name: name.trim(), password },
+  });
+  // The role field is not accepted from sign-up input, so set it directly.
+  await pool.query("UPDATE propdesk_user SET role = $1 WHERE id = $2", [role, user.id]);
+  return { id: user.id, email: normalizedEmail, name: name.trim(), role };
 }

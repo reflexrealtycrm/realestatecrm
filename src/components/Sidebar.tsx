@@ -17,11 +17,11 @@ import {
   Inbox,
   LayoutDashboard,
   PhoneCall,
-  Plug,
   Contact,
   ClipboardList,
   StickyNote,
   type LucideIcon,
+  Settings,
 } from "lucide-react";
 import { useLeadsStore } from "./LeadsProvider";
 
@@ -94,7 +94,6 @@ export function Sidebar() {
       items: [
         { label: "Properties", href: "/properties", icon: House },
         { label: "Projects", href: "/projects", icon: Building2 },
-        { label: "Integrations", href: "/settings/integrations", icon: Plug },
       ],
     },
   ];
@@ -172,6 +171,19 @@ export function Sidebar() {
       </nav>
 
       <div className="space-y-2 p-3">
+        <Link
+          href="/settings"
+          title={collapsed ? "Settings" : undefined}
+          aria-current={isActive("/settings") ? "page" : undefined}
+          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-colors ${
+            isActive("/settings")
+              ? "bg-[#f2f0fd] font-semibold text-[#1c1a33]"
+              : "font-medium text-[#55536b] hover:bg-[#f7f6fd] hover:text-[#1c1a33]"
+          } ${collapsed ? "justify-center px-0" : ""}`}
+        >
+          <Settings className="size-[18px] shrink-0 text-[#8d8ba3]" strokeWidth={1.9} aria-hidden />
+          {!collapsed && <span>Settings</span>}
+        </Link>
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}
