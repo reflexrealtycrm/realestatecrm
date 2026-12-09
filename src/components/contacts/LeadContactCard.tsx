@@ -6,7 +6,6 @@ import { Contact } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import type { Lead } from "@/lib/data";
 import { contactName, type ContactRecord } from "@/lib/contacts";
-import { ContactRequirements } from "@/components/requirements/ContactRequirements";
 import { fetchContacts } from "./api";
 
 /**
@@ -95,7 +94,6 @@ export function LeadContactCard({ lead }: { lead: Lead }) {
           ))}
         </ul>
       )}
-      {linked && lead.contactCode && <ContactRequirements contactCode={lead.contactCode} />}
       {linked && (
         <Link href="/contacts" className="block border-t border-slate-100 px-3 py-1.5 text-[11.5px] font-medium text-blue-600 hover:text-blue-700">
           Open Contacts

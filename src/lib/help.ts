@@ -37,10 +37,10 @@ const FAQ: FaqEntry[] = [
   { keywords: ["site visit", "visit"], answer: "Open the lead, go to the Site Visits tab and schedule the visit with a date and time. Completed visits move the lead forward." },
   { keywords: ["note", "comment"], answer: "Open the lead and use the Notes tab to add a note. Notes are visible to everyone who can see the lead." },
   { keywords: ["follow up", "follow-up", "overdue", "reminder"], answer: "Use the “Overdue Follow-ups” saved view on Leads, or the Today’s follow-up filter, to see who needs a call." },
-  { keywords: ["export", "download", "csv", "excel"], answer: "Managers and admins can export from Leads, Contacts, Properties and Requirements with the Export button. Exports download as CSV, which opens in Excel." },
+  { keywords: ["export", "download", "csv", "excel"], answer: "Managers and admins can export from Leads, Contacts and Properties with the Export button. Exports download as CSV, which opens in Excel." },
   { keywords: ["property", "listing", "inventory"], answer: "Go to Properties to add or edit a listing. Use the filters at the top to search by type, BHK, area or status." },
-  { keywords: ["requirement", "client wants", "enquiry"], answer: "Requirements records what a client wants to buy or rent. Add one from the Requirements page, or from a contact’s page." },
-  { keywords: ["contact", "client details", "phone number"], answer: "Contacts holds every client’s details. Open a contact to see their leads and requirements together." },
+  { keywords: ["requirement", "client wants", "enquiry"], answer: "What a client wants to buy or rent is kept on their lead: budget, BHK, areas and notes. Requirements were moved into Leads, so search Leads to find them." },
+  { keywords: ["contact", "client details", "phone number"], answer: "Contacts holds every client’s details. Open a contact to see all their leads." },
   { keywords: ["password", "login", "log in", "sign in"], answer: "Passwords are set by an admin. If you can’t sign in, ask an admin or subadmin to reset your account." },
   { keywords: ["task"], answer: "Open Tasks from the sidebar to see and complete your tasks for the day." },
 ];

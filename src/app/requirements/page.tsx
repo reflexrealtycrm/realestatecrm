@@ -1,16 +1,6 @@
-import type { Metadata } from "next";
-import { Topbar } from "@/components/Topbar";
-import { RequirementsView } from "@/components/requirements/RequirementsView";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Requirements — Reflex Realty (PropDesk)",
-};
-
+// Requirements were moved into Leads; old links and bookmarks land there.
 export default function RequirementsPage() {
-  return (
-    <div className="flex flex-1 flex-col">
-      <Topbar title="Requirements" breadcrumb="Pipelines /" />
-      <RequirementsView />
-    </div>
-  );
+  redirect("/leads");
 }

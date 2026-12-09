@@ -16,7 +16,8 @@
     "db:import-requirements": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-requirements.mjs",
     "db:fill-properties": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/fill-properties.mjs",
     "db:add-properties": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/add-properties.mjs",
-    "db:remove-duplicates": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/remove-duplicates.mjs"
+    "db:move-requirements": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/move-requirements-to-leads.mjs",
+    "db:remove-duplicates":"node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/remove-duplicates.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.29",

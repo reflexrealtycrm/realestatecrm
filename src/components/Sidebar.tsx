@@ -18,7 +18,6 @@ import {
   LayoutDashboard,
   PhoneCall,
   Contact,
-  ClipboardList,
   StickyNote,
   type LucideIcon,
   Settings,
@@ -85,7 +84,6 @@ export function Sidebar() {
       items: [
         { label: "Leads", href: "/leads", icon: GitBranch },
         { label: "Contacts", href: "/contacts", icon: Contact },
-        { label: "Requirements", href: "/requirements", icon: ClipboardList },
         { label: "Site Visits", href: "/site-visits", icon: CalendarClock, badge: upcomingVisits },
       ],
     },

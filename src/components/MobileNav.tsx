@@ -8,7 +8,6 @@ const mobileLinks = [
   { label: "Dashboard", href: "/" },
   { label: "Leads", href: "/leads" },
   { label: "Contacts", href: "/contacts" },
-  { label: "Requirements", href: "/requirements" },
   { label: "Site Visits", href: "/site-visits" },
   { label: "Calls", href: "/calls" },
   { label: "Inbox", href: "/inbox" },

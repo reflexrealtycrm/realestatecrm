@@ -7,7 +7,6 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Clock,
   Flame,
   GitBranch,
@@ -36,23 +35,17 @@ function useToday() {
   return useSyncExternalStore(noopSubscribe, () => dayKey(new Date()), () => null);
 }
 
-type Counts = { requirements: { total: number; active: number; won: number }; properties: { all: number; active: number; sold: number } };
+type Counts = { properties: { all: number; active: number; sold: number } };
 
-/** Small summary numbers for the Requirements and Properties cards. */
+/** Small summary numbers for the Properties card. */
 function useInventoryCounts() {
   const [counts, setCounts] = useState<Counts | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const get = (url: string) => fetch(url, { cache: "no-store", signal: controller.signal }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
-    Promise.all([
-      get("/api/requirements?pageSize=10"),
-      get("/api/requirements?pageSize=10&status=Active"),
-      get("/api/requirements?pageSize=10&status=Won"),
-      get("/api/properties?pageSize=1"),
-    ])
-      .then(([all, active, won, props]) =>
+    fetch("/api/properties?pageSize=1", { cache: "no-store", signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((props) =>
         setCounts({
-          requirements: { total: all.total, active: active.total, won: won.total },
           properties: { all: props.counts.views.all, active: props.counts.views.active, sold: props.counts.views.sold },
         }),
       )
@@ -85,7 +78,7 @@ export default function DashboardPage() {
           {/* Pipeline cards */}
           <section>
             <SectionHead title="Your Pipeline" href="/leads" />
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <PipelineCard
                 title="Leads"
                 subtitle="Sales pipeline"
@@ -96,17 +89,6 @@ export default function DashboardPage() {
                 statLabels={["Total leads", "Open", "Booked"]}
                 label="Contacted"
                 progress={pct(contacted.length, leads.length)}
-              />
-              <PipelineCard
-                title="Requirements"
-                subtitle="Buy & rent enquiries"
-                icon={ClipboardList}
-                tone="lime"
-                href="/requirements"
-                stats={[[Users, fmt(counts?.requirements.total)], [Flame, fmt(counts?.requirements.active)], [TrendingUp, fmt(counts?.requirements.won)]]}
-                statLabels={["Total", "Active", "Won"]}
-                label="Active"
-                progress={pct(counts?.requirements.active, counts?.requirements.total)}
               />
               <PipelineCard
                 title="Properties"
