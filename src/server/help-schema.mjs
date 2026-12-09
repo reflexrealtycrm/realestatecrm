@@ -13,5 +13,7 @@ export const HELP_SCHEMA_SQL = `
     created_at timestamptz NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS help_questions_asker_idx ON propdesk.help_questions (asked_by_id, created_at DESC);
+  -- Set when the asker @mentions a teammate: only they, the asker and admins/subadmins see it.
+  ALTER TABLE propdesk.help_questions ADD COLUMN IF NOT EXISTS assigned_to text;
   CREATE INDEX IF NOT EXISTS help_questions_open_idx ON propdesk.help_questions (created_at DESC) WHERE answer IS NULL;
 `;

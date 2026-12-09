@@ -27,7 +27,13 @@ export async function authorize(request: Request, { mutation }: { mutation: bool
     if (request.headers.get("origin") !== origin) return jsonError("Invalid request origin", 403);
   }
   const { auth, pool } = getServerServices();
-  const session = await auth.api.getSession({ headers: request.headers });
+  let session;
+  try {
+    session = await auth.api.getSession({ headers: request.headers });
+  } catch {
+    // Usually the database is unreachable (no internet, or it is waking up).
+    return jsonError("Can't reach the database. Check your internet connection and try again.", 503);
+  }
   if (!session) return jsonError("Sign in required", 401);
   const rawRole = (session.user as { role?: unknown }).role;
   return {

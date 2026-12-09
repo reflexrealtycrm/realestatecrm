@@ -1,6 +1,8 @@
 export type HelpQuestion = {
   id: string;
   askedBy: string;
+  /** Teammate the question was sent to with @name; null means anyone on the team. */
+  assignedTo: string | null;
   question: string;
   answer: string | null;
   answeredBy: string | null;
@@ -12,8 +14,12 @@ export type HelpQuestion = {
 
 export type HelpListResponse = {
   isSenior: boolean;
+  /** The signed-in user's name. */
+  me: string;
+  /** Other staff names, for @mentions. */
+  team: string[];
   mine: HelpQuestion[];
-  /** Questions from everyone, unanswered first; any staff member may answer. */
+  /** Questions the caller may answer (open to all, or sent to them), unanswered first. Seniors see all. */
   inbox: HelpQuestion[];
 };
 
