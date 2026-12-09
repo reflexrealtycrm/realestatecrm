@@ -2,8 +2,8 @@ import { MAX_QUESTION_LENGTH } from "@/lib/help";
 import { TOOL_DECLARATIONS, istDate, runTool } from "@/server/assistant-tools";
 import { authorize, jsonError } from "@/server/properties";
 
-/** Alias that follows Google's current free Flash model; set GEMINI_MODEL to pin a specific one. */
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-flash-latest";
+/** Fastest reliable free model in our tests (~2-4s per answer); set GEMINI_MODEL to override. */
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 const MAX_HISTORY = 12;
 const MAX_TOOL_ROUNDS = 5;
 const TIMEOUT_MS = 25_000;
