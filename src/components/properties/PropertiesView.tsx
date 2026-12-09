@@ -235,26 +235,6 @@ export function PropertiesView() {
 
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-3 px-4 pb-4 pt-1 lg:px-6 lg:pb-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Manage properties</h2>
-          <p className="mt-0.5 text-[13px] text-slate-500">
-            {data ? `${data.counts.views.all.toLocaleString("en-IN")} properties in your inventory.` : "Loading inventory…"}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-        {isManager && <ExportButton url="/api/properties" params={{ view, category, q: query, ...filters }} />}
-        <button
-          type="button"
-          onClick={() => setForm({ mode: "add" })}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-        >
-          <Plus className="size-4" aria-hidden />
-          Add property
-        </button>
-        </div>
-      </div>
-
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 pt-2" role="tablist" aria-label="Property status">
           {VIEW_TABS.filter((t) => t.view !== "deleted" || isManager).map((t) => {
@@ -340,6 +320,15 @@ export function PropertiesView() {
               </>
             )}
           </div>
+          {isManager && <ExportButton url="/api/properties" params={{ view, category, q: query, ...filters }} />}
+          <button
+            type="button"
+            onClick={() => setForm({ mode: "add" })}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <Plus className="size-4" aria-hidden />
+            Add property
+          </button>
         </div>
 
         <div id="property-filters" hidden={!filtersOpen}>
