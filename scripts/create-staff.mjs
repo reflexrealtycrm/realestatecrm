@@ -5,7 +5,7 @@ const [email, name, role = "sales"] = process.argv.slice(2);
 const password = process.env.CRM_NEW_STAFF_PASSWORD;
 if (!email || !name || !password || password.length < 12 || !STAFF_ROLES.includes(role)) {
   console.error(
-    "Usage: npm run db:create-staff -- <email> <name> [manager|sales]  (default: sales)\n" +
+    "Usage: npm run db:create-staff -- <email> <name> [admin|subadmin|manager|sales]  (default: sales)\n" +
     "Set CRM_NEW_STAFF_PASSWORD (at least 12 characters) first.",
   );
   process.exit(1);

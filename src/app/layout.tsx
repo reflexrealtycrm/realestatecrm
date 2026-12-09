@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { CrmAccess } from "@/components/CrmAccess";
+import { HelpBot } from "@/components/HelpBot";
 import { LeadsProvider } from "@/components/LeadsProvider";
 import { Sidebar } from "@/components/Sidebar";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <main className="flex min-w-0 flex-1 flex-col lg:pr-4">{children}</main>
         </div>
+        <HelpBot />
       </div>
     </LeadsProvider>
   );

@@ -3,11 +3,21 @@ import pg from "pg";
 
 let services;
 
-export const STAFF_ROLES = ["manager", "sales"];
+export const STAFF_ROLES = ["admin", "subadmin", "manager", "sales"];
 
-/** Anything other than an explicit "manager" gets the least-privileged role. */
+/** Seniors answer staff questions in the help bot, and see every lead like a manager. */
+export const SENIOR_ROLES = ["admin", "subadmin"];
+
+export function isSeniorRole(role) {
+  return SENIOR_ROLES.includes(role);
+}
+
+/**
+ * Lead access level. Admin, subadmin and manager see and assign every lead;
+ * anything else (including unknown values) gets the least-privileged "sales" access.
+ */
 export function normalizeRole(role) {
-  return role === "manager" ? "manager" : "sales";
+  return role === "manager" || isSeniorRole(role) ? "manager" : "sales";
 }
 
 export function getServerServices() {

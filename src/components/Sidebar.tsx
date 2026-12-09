@@ -172,20 +172,6 @@ export function Sidebar() {
       </nav>
 
       <div className="space-y-2 p-3">
-        {!collapsed && (
-          <div className="rounded-2xl bg-[#efedfc] px-4 py-4 text-center">
-            <p className="text-[13px] font-bold text-[#1c1a33]">Help Center</p>
-            <p className="mt-1 text-[11.5px] leading-snug text-[#77758c]">
-              Have a problem?<br />Message your team.
-            </p>
-            <Link
-              href="/inbox"
-              className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-xl bg-[#8b7cf6] text-[12.5px] font-semibold text-white shadow-[0_8px_16px_-8px_rgba(124,108,242,0.9)] transition-colors hover:bg-[#7c6cf2]"
-            >
-              Send a message
-            </Link>
-          </div>
-        )}
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}

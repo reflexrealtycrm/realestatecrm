@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { getServerServices, normalizeRole } from "@/server/auth.mjs";
+import { getServerServices, isSeniorRole, normalizeRole } from "@/server/auth.mjs";
 import {
   FURNISHINGS,
   PROPERTY_CATEGORIES,
@@ -13,7 +13,7 @@ import {
   type PropertyView,
 } from "@/lib/properties";
 
-export type Access = { pool: Pool; userName: string; isManager: boolean };
+export type Access = { pool: Pool; userId: string; userName: string; isManager: boolean; isSenior: boolean };
 
 export function jsonError(error: string, status: number) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -29,8 +29,14 @@ export async function authorize(request: Request, { mutation }: { mutation: bool
   const { auth, pool } = getServerServices();
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return jsonError("Sign in required", 401);
-  const role = normalizeRole((session.user as { role?: unknown }).role);
-  return { pool: pool as Pool, userName: session.user.name, isManager: role === "manager" };
+  const rawRole = (session.user as { role?: unknown }).role;
+  return {
+    pool: pool as Pool,
+    userId: session.user.id,
+    userName: session.user.name,
+    isManager: normalizeRole(rawRole) === "manager",
+    isSenior: isSeniorRole(rawRole),
+  };
 }
 
 /** Editable fields and their database columns: the single source for INSERT/UPDATE/SELECT mapping. */
