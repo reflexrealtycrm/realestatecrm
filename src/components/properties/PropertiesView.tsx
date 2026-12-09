@@ -10,6 +10,7 @@ import {
   ChevronsRight,
   Columns3,
   Eye,
+  Filter,
   Pencil,
   Plus,
   RotateCcw,
@@ -93,6 +94,8 @@ export function PropertiesView() {
   const [form, setForm] = useState<FormState>(null);
   const [goTo, setGoTo] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const hasFilters = category !== "all" || Object.values(filters).some(Boolean);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const storedColumns = useSyncExternalStore(subscribeColumns, readColumns, readColumnsServer);
   const visibleIds = useMemo(() => {
@@ -231,8 +234,8 @@ export function PropertiesView() {
     "grid size-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900";
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] space-y-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto w-full max-w-[1500px] space-y-3 px-4 pb-4 pt-1 lg:px-6 lg:pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Manage properties</h2>
           <p className="mt-0.5 text-[13px] text-slate-500">
@@ -277,23 +280,7 @@ export function PropertiesView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
-          {(["all", ...PROPERTY_CATEGORIES] as const).map((c) => {
-            const active = category === c;
-            return (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={active}
-                onClick={() => { setCategory(c); setPage(1); }}
-                className={`rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors ${
-                  active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                }`}
-              >
-                {c === "all" ? "All" : c} ({data ? data.counts.categories[c].toLocaleString("en-IN") : "…"})
-              </button>
-            );
-          })}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
               <input
@@ -316,38 +303,22 @@ export function PropertiesView() {
               </select>
             </label>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
-          {([
-            ["propertyFor", "Property for", PROPERTY_FOR],
-            ["city", "City", data?.options.cities ?? []],
-            ["assignedTo", "Assigned to", data?.options.assignees ?? []],
-            ["furnishing", "Furnishings", FURNISHINGS],
-          ] as const).map(([key, label, options]) => (
-            <select
-              key={key}
-              value={filters[key]}
-              onChange={(e) => setFilter(key, e.target.value)}
-              aria-label={label}
-              className={`h-8 max-w-[180px] rounded-lg border bg-white px-2 text-[12.5px] focus:border-blue-500 focus:outline-none ${filters[key] ? "border-blue-500 text-blue-700" : "border-slate-200 text-slate-600"}`}
-            >
-              <option value="">{label}: All</option>
-              {options.map((o) => <option key={o} value={o}>{o}</option>)}
-              {filters[key] && !(options as readonly string[]).includes(filters[key]) && <option value={filters[key]}>{filters[key]}</option>}
-            </select>
-          ))}
-          {Object.values(filters).some(Boolean) && (
-            <button type="button" onClick={() => { setFilters(NO_FILTERS); setPage(1); }} className="text-[12.5px] font-medium text-blue-600 hover:underline">
-              Clear filters
-            </button>
-          )}
-          <div className="relative ml-auto">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="property-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${filtersOpen || hasFilters ? "border-blue-200 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
+          >
+            <Filter className="size-4" aria-hidden />
+            Filter{hasFilters ? " (active)" : ""}
+          </button>
+          <div className="relative">
             <button
               type="button"
               aria-expanded={columnsOpen}
               onClick={() => setColumnsOpen((o) => !o)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-600 hover:border-slate-300"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-600 hover:border-slate-300"
             >
               <Columns3 className="size-4" aria-hidden />
               Manage columns
@@ -367,6 +338,52 @@ export function PropertiesView() {
                   </button>
                 </div>
               </>
+            )}
+          </div>
+        </div>
+
+        <div id="property-filters" hidden={!filtersOpen}>
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
+            {(["all", ...PROPERTY_CATEGORIES] as const).map((c) => {
+              const active = category === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => { setCategory(c); setPage(1); }}
+                  className={`rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors ${
+                    active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  }`}
+                >
+                  {c === "all" ? "All" : c} ({data ? data.counts.categories[c].toLocaleString("en-IN") : "…"})
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
+            {([
+              ["propertyFor", "Property for", PROPERTY_FOR],
+              ["city", "City", data?.options.cities ?? []],
+              ["assignedTo", "Assigned to", data?.options.assignees ?? []],
+              ["furnishing", "Furnishings", FURNISHINGS],
+            ] as const).map(([key, label, options]) => (
+              <select
+                key={key}
+                value={filters[key]}
+                onChange={(e) => setFilter(key, e.target.value)}
+                aria-label={label}
+                className={`h-8 max-w-[180px] rounded-lg border bg-white px-2 text-[12.5px] focus:border-blue-500 focus:outline-none ${filters[key] ? "border-blue-500 text-blue-700" : "border-slate-200 text-slate-600"}`}
+              >
+                <option value="">{label}: All</option>
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+                {filters[key] && !(options as readonly string[]).includes(filters[key]) && <option value={filters[key]}>{filters[key]}</option>}
+              </select>
+            ))}
+            {hasFilters && (
+              <button type="button" onClick={() => { setFilters(NO_FILTERS); setCategory("all"); setPage(1); }} className="text-[12.5px] font-medium text-blue-600 hover:underline">
+                Clear filters
+              </button>
             )}
           </div>
         </div>
