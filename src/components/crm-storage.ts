@@ -36,6 +36,7 @@ export async function connectCrm() {
   if (responses.some((response) => !response.ok)) throw new Error("Could not load CRM data.");
   const data = await Promise.all(responses.map((response) => response.json()));
   snapshots.clear();
+  pending.clear();
   failures.clear();
   saveError = "";
   for (const [index, name] of names.entries()) snapshots.set(name, data[index]);
@@ -89,33 +90,73 @@ export function updateCrmRecords<T extends Entry>(
   const records = update(snapshot.records as T[]);
   if (records === snapshot.records) return true;
   snapshot.records = records;
+  // Records of one collection always share a type, so replaying on fresh records is safe.
+  pendingUpdates(name).push(update as unknown as Update);
   notify();
 
-  const save = (saves.get(name) ?? Promise.resolve()).then(async () => {
-    if (failures.has(name)) return;
+  if (!saves.has(name)) {
+    const save = sendPending(name);
+    saves.set(name, save);
+    void save.finally(() => {
+      if (saves.get(name) === save) saves.delete(name);
+    });
+  }
+  return true;
+}
+
+type Update = (records: Entry[]) => Entry[];
+/** Edits made in this tab that the server has not confirmed yet, oldest first. */
+const pending = new Map<CollectionName, Update[]>();
+const MAX_CONFLICT_RETRIES = 3;
+
+function pendingUpdates(name: CollectionName) {
+  let list = pending.get(name);
+  if (!list) pending.set(name, (list = []));
+  return list;
+}
+
+/**
+ * Saves this tab's edits. If someone else saved first (another staff member, or a
+ * lead pushed in by MagicBricks), it loads the latest records, re-applies this
+ * tab's unconfirmed edits on top and tries again, so nobody's change is lost.
+ */
+async function sendPending(name: CollectionName) {
+  const list = pendingUpdates(name);
+  let conflicts = 0;
+  while (list.length && !failures.has(name)) {
+    const snapshot = snapshots.get(name);
+    if (!snapshot) return;
+    const included = list.length;
     try {
       const response = await fetch(`/api/crm/${name}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ records, revision: snapshot.revision }),
+        body: JSON.stringify({ records: snapshot.records, revision: snapshot.revision }),
       });
+      if (response.status === 409 && conflicts < MAX_CONFLICT_RETRIES) {
+        conflicts += 1;
+        const latest = await fetch(`/api/crm/${name}`, { cache: "no-store" });
+        if (!latest.ok) throw new Error("Could not load the latest CRM data.");
+        const data = (await latest.json()) as Snapshot;
+        snapshot.records = list.reduce((current, apply) => apply(current), data.records);
+        snapshot.revision = data.revision;
+        notify();
+        continue;
+      }
       if (!response.ok) {
         const data = await response.json().catch(() => null);
         throw new Error(data?.error ?? "Could not save CRM data.");
       }
       snapshot.revision = (await response.json()).revision;
+      list.splice(0, included);
+      conflicts = 0;
     } catch (error) {
       failures.add(name);
       const detail = error instanceof Error ? error.message : "Could not save CRM data.";
       saveError = `${detail} Unsaved ${name} changes are visible only in this tab.`;
       notify();
     }
-  });
-  saves.set(name, save);
-  void save.finally(() => {
-    if (saves.get(name) === save) saves.delete(name);
-  });
-  return true;
+  }
 }
 
 export function useCrmSaveError() {

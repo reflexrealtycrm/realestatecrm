@@ -188,7 +188,12 @@ export function mergeRepeatEnquiry(existing: Lead, incoming: Lead, nowIso: strin
   return {
     ...existing,
     updatedAt: nowIso,
-    extraInfo: [...existing.extraInfo, ...incoming.extraInfo].slice(-200),
+    // Only details that are new or changed; a repeat enquiry usually repeats most of them.
+    extraInfo: [
+      ...existing.extraInfo,
+      ...incoming.extraInfo.filter((item) =>
+        !existing.extraInfo.some((old) => old.label === item.label && old.value === item.value)),
+    ].slice(-200),
     notes: [{
       id: `note-${randomUUID()}`,
       author: MAGICBRICKS_ACTOR,
