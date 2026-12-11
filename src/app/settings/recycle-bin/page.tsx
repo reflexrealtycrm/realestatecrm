@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
+import { useLeadsStore } from "@/components/LeadsProvider";
 import { Topbar } from "@/components/Topbar";
 import { BIN_TYPES, BIN_TYPE_LABELS, type BinItem, type BinType } from "@/lib/recycle-bin";
-import { SettingsTabs } from "../SettingsTabs";
+import { ManagersOnly, SettingsTabs } from "../SettingsTabs";
 
 async function readError(response: Response) {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -14,6 +15,20 @@ async function readError(response: Response) {
 const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 export default function RecycleBinPage() {
+  const { isManager } = useLeadsStore();
+  if (!isManager) {
+    return (
+      <div className="flex flex-1 flex-col">
+        <Topbar title="Recycle Bin" breadcrumb="Settings /" />
+        <SettingsTabs />
+        <ManagersOnly />
+      </div>
+    );
+  }
+  return <RecycleBinContent />;
+}
+
+function RecycleBinContent() {
   const [items, setItems] = useState<BinItem[] | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

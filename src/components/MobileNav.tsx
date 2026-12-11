@@ -9,6 +9,7 @@ const mobileLinks = [
   { label: "Leads", href: "/leads" },
   { label: "Contacts", href: "/contacts" },
   { label: "Site Visits", href: "/site-visits" },
+  { label: "Calendar", href: "/calendar" },
   { label: "Calls", href: "/calls" },
   { label: "Inbox", href: "/inbox" },
   { label: "Invoices", href: "/invoices" },

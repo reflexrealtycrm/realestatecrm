@@ -62,6 +62,7 @@ export default function DashboardPage() {
   const { leads, currentUser, overdueLeadsCount } = useLeadsStore();
   const today = useToday();
   const counts = useInventoryCounts();
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const firstName = currentUser.split(" ")[0] || "there";
 
   const open = leads.filter((l) => l.recordStatus === "Open");
@@ -118,7 +119,8 @@ export default function DashboardPage() {
                 .slice(0, 4)
                 .map((lead, i) => {
                   const stageIndex = LEAD_STAGES.indexOf(lead.stage);
-                  const progress = Math.round((Math.max(stageIndex, 0) / (LEAD_STAGES.indexOf("Booked") || 1)) * 100);
+                  // "Lost" sits after "Booked" in the stage list, so clamp to keep it within 0–100%.
+                  const progress = Math.min(100, Math.round((Math.max(stageIndex, 0) / (LEAD_STAGES.indexOf("Booked") || 1)) * 100));
                   const tones = ["violet", "lime", "amber", "sky"] as const;
                   return (
                     <li key={lead.id} className={`${card} flex flex-wrap items-center gap-4 px-4 py-3 sm:flex-nowrap`}>
@@ -161,8 +163,8 @@ export default function DashboardPage() {
 
         {/* Right column */}
         <div className="space-y-4">
-          <MiniCalendar leads={leads} today={today} />
-          <EventsCard leads={leads} today={today} />
+          <MiniCalendar leads={leads} today={today} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
+          <EventsCard leads={leads} today={today} selectedDay={selectedDay} onClearDay={() => setSelectedDay(null)} />
         </div>
       </div>
     </div>
@@ -241,24 +243,44 @@ function PipelineCard({
 
 type DashLead = ReturnType<typeof useLeadsStore>["leads"][number];
 
-/** Lead activity (calls, notes, stage changes…) per weekday for the current week. */
+type ActivityRange = "week" | "month";
+
+/**
+ * Lead activity (calls, notes, stage changes…): per weekday for the current week,
+ * or per calendar week (W1…) for the current month.
+ */
 function ActivityChart({ leads, today }: { leads: DashLead[]; today: string | null }) {
-  const { days, max, peak } = useMemo(() => {
-    const counts = Array(7).fill(0) as number[];
+  const [range, setRange] = useState<ActivityRange>("week");
+  const { days, labels, max, peak } = useMemo(() => {
+    let counts: number[] = Array(7).fill(0);
+    let names: string[] = WEEKDAYS;
     if (today) {
       const now = new Date(`${today}T00:00:00`);
-      const monday = new Date(now.getTime() - ((now.getDay() + 6) % 7) * DAY_MS);
+      // Both ranges bucket days from a start date; month buckets are Monday-aligned weeks.
+      const first = range === "week" ? now : new Date(now.getFullYear(), now.getMonth(), 1);
+      const start = new Date(first.getFullYear(), first.getMonth(), first.getDate() - ((first.getDay() + 6) % 7));
+      let bucketCount = 7;
+      let bucketOf = (diff: number) => diff;
+      if (range === "month") {
+        const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        bucketCount = Math.ceil((Math.round((last.getTime() - start.getTime()) / DAY_MS) + 1) / 7);
+        bucketOf = (diff: number) => Math.floor(diff / 7);
+        names = Array.from({ length: bucketCount }, (_, i) => `W${i + 1}`);
+      }
+      counts = Array(bucketCount).fill(0);
       for (const lead of leads) {
         for (const a of lead.activities) {
           const t = new Date(a.timestamp);
-          const diff = Math.floor((new Date(dayKey(t) + "T00:00:00").getTime() - monday.getTime()) / DAY_MS);
-          if (diff >= 0 && diff < 7) counts[diff] += 1;
+          if (range === "month" && (t.getMonth() !== now.getMonth() || t.getFullYear() !== now.getFullYear())) continue;
+          const diff = Math.round((new Date(dayKey(t) + "T00:00:00").getTime() - start.getTime()) / DAY_MS);
+          const b = bucketOf(diff);
+          if (diff >= 0 && b < bucketCount) counts[b] += 1;
         }
       }
     }
     const top = Math.max(...counts, 1);
-    return { days: counts, max: top, peak: counts.indexOf(Math.max(...counts)) };
-  }, [leads, today]);
+    return { days: counts, labels: names, max: top, peak: counts.indexOf(Math.max(...counts)) };
+  }, [leads, today, range]);
   const total = days.reduce((a, b) => a + b, 0);
   // Four evenly spaced labels, without repeats when the counts are tiny.
   const ticks = [...new Set([max, Math.round((max * 2) / 3), Math.round(max / 3), 0])];
@@ -270,10 +292,24 @@ function ActivityChart({ leads, today }: { leads: DashLead[]; today: string | nu
           <h3 className="text-[17px] font-bold text-[#1c1a33]">Leads Activity</h3>
           <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-[#a5a3b8]">
             <TrendingUp className="size-3.5 text-[#43b06a]" aria-hidden />
-            {total.toLocaleString("en-IN")} updates this week
+            {total.toLocaleString("en-IN")} updates this {range}
           </p>
         </div>
-        <span className="rounded-lg border border-[#efedf7] px-2.5 py-1 text-[11.5px] font-semibold text-[#55536b]">Week</span>
+        <div role="group" aria-label="Activity range" className="flex rounded-lg border border-[#efedf7] p-0.5">
+          {(["week", "month"] as const).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRange(r)}
+              aria-pressed={range === r}
+              className={`rounded-md px-2.5 py-0.5 text-[11.5px] font-semibold capitalize transition-colors ${
+                range === r ? "bg-[#ece9fd] text-[#5b4fd6]" : "text-[#8d8ba3] hover:text-[#55536b]"
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="mt-4 flex h-44 gap-3">
         <div className="flex flex-col justify-between pb-6 text-[10.5px] text-[#b3b1c4]">
@@ -283,7 +319,7 @@ function ActivityChart({ leads, today }: { leads: DashLead[]; today: string | nu
           {days.map((n, i) => {
             const isPeak = i === peak && n > 0;
             return (
-              <div key={WEEKDAYS[i]} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+              <div key={labels[i]} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
                 <div className="relative flex w-full max-w-[34px] flex-1 items-end">
                   {isPeak && (
                     <span className="absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-[#1c1a33] px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -296,7 +332,7 @@ function ActivityChart({ leads, today }: { leads: DashLead[]; today: string | nu
                     title={`${n} updates`}
                   />
                 </div>
-                <span className="text-[11px] font-medium text-[#8d8ba3]">{WEEKDAYS[i]}</span>
+                <span className="text-[11px] font-medium text-[#8d8ba3]">{labels[i]}</span>
               </div>
             );
           })}
@@ -345,7 +381,9 @@ function FollowUpGauge({ open, overdue, visits }: { open: number; overdue: numbe
   );
 }
 
-function MiniCalendar({ leads, today }: { leads: DashLead[]; today: string | null }) {
+function MiniCalendar({
+  leads, today, selectedDay, onSelectDay,
+}: { leads: DashLead[]; today: string | null; selectedDay: string | null; onSelectDay: (day: string | null) => void }) {
   const [offset, setOffset] = useState(0);
   const base = today ? new Date(`${today}T00:00:00`) : null;
   const month = base ? new Date(base.getFullYear(), base.getMonth() + offset, 1) : null;
@@ -374,7 +412,13 @@ function MiniCalendar({ leads, today }: { leads: DashLead[]; today: string | nul
         <button type="button" onClick={() => setOffset((o) => o - 1)} aria-label="Previous month" className="grid size-7 place-items-center rounded-lg text-[#3a3852] hover:bg-[#f2f0fd]">
           <ChevronLeft className="size-4" aria-hidden />
         </button>
-        <p className="text-[14px] font-bold text-[#1c1a33]">{month ? `${MONTHS[month.getMonth()]} ${month.getFullYear()}` : " "}</p>
+        <Link
+          href={month ? `/calendar?view=month&date=${dayKey(month)}` : "/calendar"}
+          title="Open full calendar"
+          className="text-[14px] font-bold text-[#1c1a33] hover:text-[#5b4fd6] hover:underline"
+        >
+          {month ? `${MONTHS[month.getMonth()]} ${month.getFullYear()}` : " "}
+        </Link>
         <button type="button" onClick={() => setOffset((o) => o + 1)} aria-label="Next month" className="grid size-7 place-items-center rounded-lg text-[#3a3852] hover:bg-[#f2f0fd]">
           <ChevronRight className="size-4" aria-hidden />
         </button>
@@ -385,16 +429,25 @@ function MiniCalendar({ leads, today }: { leads: DashLead[]; today: string | nul
         ))}
         {cells.map((c) => {
           const isToday = c.key === today;
+          const isSelected = c.key === selectedDay;
           return (
             <span key={c.key} className="grid place-items-center">
-              <span
-                className={`relative grid size-8 place-items-center rounded-full text-[12px] font-semibold ${
-                  isToday ? "bg-[#8b7cf6] text-white shadow-[0_6px_12px_-6px_rgba(124,108,242,0.9)]" : c.inMonth ? "text-[#3a3852]" : "text-[#cfcde0]"
-                }`}
+              <button
+                type="button"
+                onClick={() => onSelectDay(isSelected ? null : c.key)}
+                aria-pressed={isSelected}
+                aria-label={`${c.key}${busy.has(c.key) ? ", has events" : ""}`}
+                className={`relative grid size-8 place-items-center rounded-full text-[12px] font-semibold transition-colors ${
+                  isToday
+                    ? "bg-[#8b7cf6] text-white shadow-[0_6px_12px_-6px_rgba(124,108,242,0.9)]"
+                    : isSelected
+                      ? "bg-[#ece9fd] text-[#5b4fd6] ring-1 ring-[#8b7cf6]"
+                      : `${c.inMonth ? "text-[#3a3852]" : "text-[#cfcde0]"} hover:bg-[#f2f0fd]`
+                } ${isToday && isSelected ? "ring-2 ring-[#5b4fd6] ring-offset-1" : ""}`}
               >
                 {String(c.day).padStart(2, "0")}
                 {busy.has(c.key) && !isToday && <span className="absolute bottom-0.5 size-1 rounded-full bg-[#8b7cf6]" aria-hidden />}
-              </span>
+              </button>
             </span>
           );
         })}
@@ -403,22 +456,24 @@ function MiniCalendar({ leads, today }: { leads: DashLead[]; today: string | nul
   );
 }
 
-/** Upcoming site visits; falls back to upcoming follow-ups when none are scheduled. */
-function EventsCard({ leads, today }: { leads: DashLead[]; today: string | null }) {
+/** Agenda of scheduled site visits and open-lead follow-ups: upcoming ones, or one picked calendar day. */
+function EventsCard({
+  leads, today, selectedDay, onClearDay,
+}: { leads: DashLead[]; today: string | null; selectedDay: string | null; onClearDay: () => void }) {
   const events = useMemo(() => {
     if (!today) return [];
+    const matches = (date: string) => (selectedDay ? date === selectedDay : date >= today);
     const visits = leads.flatMap((lead) =>
       (lead.siteVisits ?? [])
-        .filter((v) => v.status === "Scheduled" && v.date >= today)
-        .map((v) => ({ id: v.id, title: `${lead.name} · Site visit`, sub: v.project || lead.projectsInterestedIn, date: v.date, time: v.time, leadId: lead.id })),
+        .filter((v) => v.status === "Scheduled" && matches(v.date))
+        .map((v) => ({ id: `v-${v.id}`, title: `${lead.name} · Site visit`, sub: v.project || lead.projectsInterestedIn, date: v.date, time: v.time, leadId: lead.id })),
     );
-    const list = visits.length
-      ? visits
-      : leads
-          .filter((l) => l.recordStatus === "Open" && l.nextFollowUp && l.nextFollowUp.slice(0, 10) >= today)
-          .map((l) => ({ id: l.id, title: `${l.name} · Follow-up`, sub: l.projectsInterestedIn, date: l.nextFollowUp.slice(0, 10), time: "", leadId: l.id }));
-    return list.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 6);
-  }, [leads, today]);
+    const followUps = leads
+      .filter((l) => l.recordStatus === "Open" && l.nextFollowUp && matches(l.nextFollowUp.slice(0, 10)))
+      .map((l) => ({ id: `f-${l.id}`, title: `${l.name} · Follow-up`, sub: l.projectsInterestedIn, date: l.nextFollowUp.slice(0, 10), time: "", leadId: l.id }));
+    const list = [...visits, ...followUps].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return selectedDay ? list : list.slice(0, 6);
+  }, [leads, today, selectedDay]);
 
   const shortDate = (d: string) => {
     const [y, m, day] = d.split("-").map(Number);
@@ -433,6 +488,12 @@ function EventsCard({ leads, today }: { leads: DashLead[]; today: string | null 
   return (
     <section className={`${card} p-5`}>
       <SectionHead title="Events" href="/site-visits" />
+      {selectedDay && (
+        <div className="mb-1 flex items-center justify-between rounded-lg bg-[#f2f0fd] px-3 py-1.5 text-[11.5px] font-semibold text-[#5b4fd6]">
+          <span>Showing {shortDate(selectedDay)}</span>
+          <button type="button" onClick={onClearDay} className="hover:underline">Show upcoming</button>
+        </div>
+      )}
       <ul className="divide-y divide-[#f0eef8]">
         {events.map((e) => (
           <li key={e.id}>
@@ -446,7 +507,11 @@ function EventsCard({ leads, today }: { leads: DashLead[]; today: string | null 
             </Link>
           </li>
         ))}
-        {today && events.length === 0 && <li className="py-6 text-center text-[12.5px] text-[#a5a3b8]">No upcoming visits or follow-ups.</li>}
+        {today && events.length === 0 && (
+          <li className="py-6 text-center text-[12.5px] text-[#a5a3b8]">
+            {selectedDay ? "Nothing scheduled on this day." : "No upcoming visits or follow-ups."}
+          </li>
+        )}
       </ul>
     </section>
   );

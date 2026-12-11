@@ -4,7 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Copy, Plug, Search } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { Topbar } from "@/components/Topbar";
-import { SettingsTabs } from "../SettingsTabs";
+import { ManagersOnly, SettingsTabs } from "../SettingsTabs";
 
 const MAGICBRICKS_PATH = "/api/integrations/magicbricks";
 const noSubscribe = () => () => {};
@@ -55,6 +55,20 @@ function MagicBricksEndpointCard() {
 }
 
 export default function IntegrationsPage() {
+  const { isManager } = useLeadsStore();
+  if (!isManager) {
+    return (
+      <div className="flex flex-1 flex-col">
+        <Topbar title="Integrations" breadcrumb="Settings /" />
+        <SettingsTabs />
+        <ManagersOnly />
+      </div>
+    );
+  }
+  return <IntegrationsContent />;
+}
+
+function IntegrationsContent() {
   const { integrations, toggleIntegration } = useLeadsStore();
   const [tab, setTab] = useState<"all" | "mine">("all");
   const [search, setSearch] = useState("");

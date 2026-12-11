@@ -62,6 +62,7 @@ export function LeadsView() {
     addLead,
     resetDemoData,
     isDemo,
+    isManager,
     owners,
     overdueLeadsCount,
     currentUser,
@@ -343,6 +344,7 @@ export function LeadsView() {
             <span>Add Leads</span>
           </button>
 
+          {(isManager || isDemo) && (
           <div className="relative">
             <button
               type="button"
@@ -355,6 +357,7 @@ export function LeadsView() {
 
             {moreMenuOpen && (
               <div className="absolute right-0 top-9 z-30 w-44 rounded-lg border border-[#e5e7eb] bg-white py-1 shadow-lg">
+                {isManager && (
                 <button
                   type="button"
                   onClick={exportCsv}
@@ -363,6 +366,7 @@ export function LeadsView() {
                   <Download className="size-3.5" />
                   Export CSV
                 </button>
+                )}
                 {isDemo && (
                   <button
                     type="button"
@@ -379,6 +383,7 @@ export function LeadsView() {
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 
@@ -418,7 +423,8 @@ export function LeadsView() {
             )}
           </div>
 
-          {/* Owner Filter */}
+          {/* Owner Filter: sales staff only ever see their own leads */}
+          {isManager && (
           <div className="relative inline-flex items-center">
             <select
               aria-label="Filter by owner"
@@ -439,6 +445,7 @@ export function LeadsView() {
             </select>
             <ChevronDown className="pointer-events-none absolute right-1.5 size-3 text-zinc-400" />
           </div>
+          )}
 
           {/* Sort Control (Updated At ↓) */}
           <div className="inline-flex items-center overflow-hidden rounded-md border border-[#e5e7eb] bg-white text-[11.5px] text-zinc-700">

@@ -82,6 +82,11 @@ export async function PUT(request: Request, context: RouteContext<"/api/crm/[col
   const conflict = () =>
     Response.json({ error: "Another staff member saved changes. Refresh before editing." }, { status: 409 });
 
+  // Turning integrations on or off is a manager decision; the Settings tab is hidden from sales too.
+  if (access.collection === "integrations" && access.role !== "manager") {
+    return Response.json({ error: "Only a manager can change integrations." }, { status: 403 });
+  }
+
   if (access.collection !== "leads") {
     const result = await access.pool.query(
       `UPDATE propdesk.collections
