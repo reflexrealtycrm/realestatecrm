@@ -82,7 +82,7 @@ export function parseRequirementQuery(url: URL): RequirementQuery {
     purpose: purpose === "Buy" || purpose === "Rent" ? purpose : "",
     category: category === "Residential" || category === "Commercial" ? category : "",
     status: get("status").slice(0, 40),
-    assignedTo: get("assignedTo").slice(0, 80),
+    assignedTo: get("assignedTo").slice(0, 1000),
     beds: /^\d{1,2}$/.test(get("beds")) ? get("beds") : "",
     contactCode: /^[\w-]{1,40}$/.test(contactCode) ? contactCode : "",
   };
@@ -98,7 +98,7 @@ export async function listRequirements(pool: Pool, query: RequirementQuery): Pro
   if (query.purpose) where.push(`purpose = ${add(query.purpose)}`);
   if (query.category) where.push(`category = ${add(query.category)}`);
   if (query.status) where.push(`status = ${add(query.status)}`);
-  if (query.assignedTo) where.push(`assigned_to = ${add(query.assignedTo)}`);
+  if (query.assignedTo) where.push(`regexp_split_to_array(btrim(assigned_to), '[[:space:]]*,[[:space:]]*') && ${add(query.assignedTo.split(",").map((name) => name.trim()).filter(Boolean))}::text[]`);
   // Beds is stored as the old CRM's list, e.g. "2,3".
   if (query.beds) where.push(`${add(query.beds)} = ANY(string_to_array(replace(beds, ' ', ''), ','))`);
   if (query.q) {
@@ -114,7 +114,7 @@ export async function listRequirements(pool: Pool, query: RequirementQuery): Pro
        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
       values,
     ),
-    pool.query("SELECT DISTINCT assigned_to AS v FROM propdesk.requirements WHERE deleted_at IS NULL AND assigned_to <> '' ORDER BY 1 LIMIT 200"),
+    pool.query("SELECT DISTINCT btrim(person) AS v FROM propdesk.requirements CROSS JOIN LATERAL unnest(string_to_array(assigned_to, ',')) AS people(person) WHERE deleted_at IS NULL AND btrim(person) <> '' ORDER BY 1 LIMIT 200"),
     pool.query("SELECT DISTINCT status AS v FROM propdesk.requirements WHERE deleted_at IS NULL AND status <> '' ORDER BY 1 LIMIT 50"),
   ]);
   return {

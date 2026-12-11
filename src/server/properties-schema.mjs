@@ -7,7 +7,7 @@ export const PROPERTIES_SCHEMA_SQL = `
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     category text CHECK (category IN ('Residential', 'Commercial', 'Agricultural')),
     sub_type text NOT NULL DEFAULT '',
-    status text NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive', 'Sold')),
+    status text NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive', 'Sold', 'Rented')),
     title text NOT NULL DEFAULT '',
     location text NOT NULL DEFAULT '',
     project text NOT NULL DEFAULT '',
@@ -32,6 +32,9 @@ export const PROPERTIES_SCHEMA_SQL = `
     ADD COLUMN IF NOT EXISTS property_code text
       NOT NULL DEFAULT ('PR-' || lpad(nextval('propdesk.property_code_seq')::text, 6, '0')),
     ADD COLUMN IF NOT EXISTS property_for text CHECK (property_for IN ('Sale', 'Rent', 'Both')),
+    ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS broker_id text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS broker_email text NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS owner_id text NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS expected_rent bigint CHECK (expected_rent >= 0),
     ADD COLUMN IF NOT EXISTS area_name text NOT NULL DEFAULT '',
@@ -59,6 +62,10 @@ export const PROPERTIES_SCHEMA_SQL = `
     ADD COLUMN IF NOT EXISTS total_floors smallint CHECK (total_floors >= 0),
     ADD COLUMN IF NOT EXISTS created_by text NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS updated_by text NOT NULL DEFAULT '';
+  ALTER TABLE propdesk.properties DROP CONSTRAINT IF EXISTS properties_status_check;
+  UPDATE propdesk.properties SET status = 'Rented' WHERE property_for = 'Rent' AND status = 'Sold';
+  ALTER TABLE propdesk.properties ADD CONSTRAINT properties_status_check
+    CHECK (status IN ('Active', 'Inactive', 'Sold', 'Rented'));
   CREATE UNIQUE INDEX IF NOT EXISTS properties_code_idx ON propdesk.properties (property_code);
   CREATE INDEX IF NOT EXISTS properties_city_idx ON propdesk.properties (city) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS properties_assigned_idx ON propdesk.properties (assigned_to) WHERE deleted_at IS NULL;

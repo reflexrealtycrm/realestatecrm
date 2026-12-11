@@ -81,6 +81,9 @@ export const FIELD_COLUMNS: Record<keyof PropertyInput, string> = {
   country: "country",
   location: "location",
   ownerId: "owner_id",
+  ownerName: "owner_name",
+  brokerId: "broker_id",
+  brokerEmail: "broker_email",
   ownerMobile: "owner_mobile",
   ownerEmail: "owner_email",
   sourceChannel: "source_channel",
@@ -125,6 +128,7 @@ const VIEW_SQL: Record<PropertyView, string> = {
   active: "deleted_at IS NULL AND status = 'Active'",
   inactive: "deleted_at IS NULL AND status = 'Inactive'",
   sold: "deleted_at IS NULL AND status = 'Sold'",
+  rented: "deleted_at IS NULL AND status = 'Rented'",
   deleted: "deleted_at IS NOT NULL",
 };
 

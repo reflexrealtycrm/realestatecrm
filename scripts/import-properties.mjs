@@ -25,7 +25,7 @@ function row(r) {
   return [
     ["Residential", "Commercial", "Agricultural"].includes(r.category) ? r.category : null,
     text(r.subType, 60),
-    ["Active", "Inactive", "Sold"].includes(r.status) ? r.status : "Active",
+    ["Active", "Inactive", "Sold", "Rented"].includes(r.status) ? r.status : "Active",
     text(r.title, 160),
     text(r.location, 240),
     text(r.project, 160),

@@ -9,11 +9,24 @@ export const SUB_TYPES: Record<PropertyCategory, readonly string[]> = {
   Agricultural: ["Farm Land", "Farm House"],
 };
 
-export const PROPERTY_STATUSES = ["Active", "Inactive", "Sold"] as const;
+export const PROPERTY_STATUSES = ["Active", "Inactive", "Sold", "Rented"] as const;
 export type PropertyStatus = (typeof PROPERTY_STATUSES)[number];
 
 export const PROPERTY_FOR = ["Sale", "Rent", "Both"] as const;
 export type PropertyFor = (typeof PROPERTY_FOR)[number];
+
+export function propertyStatusOptions(propertyFor: string) {
+  return PROPERTY_STATUSES.filter((status) =>
+    (status !== "Sold" || propertyFor !== "Rent") &&
+    (status !== "Rented" || propertyFor !== "Sale"),
+  );
+}
+
+export function normalizePropertyStatus(status: PropertyStatus, propertyFor: string) {
+  if (status === "Sold" && propertyFor === "Rent") return "Rented";
+  if (status === "Rented" && propertyFor === "Sale") return "Sold";
+  return status;
+}
 
 export const GST_OPTIONS = ["Inclusive", "Exclusive"] as const;
 export type GstOption = (typeof GST_OPTIONS)[number];
@@ -23,7 +36,7 @@ export const FURNISHINGS = ["Unfurnished", "Semi-Furnished", "Fully Furnished"] 
 export const PARKING_OPTIONS = ["None", "Covered", "Open", "Covered + Open"] as const;
 export const AREA_UNITS = ["Sq. Ft.", "Sq. Yd.", "Sq. M.", "Acre", "Guntha", "Hectare"] as const;
 
-export const PROPERTY_VIEWS = ["all", "active", "inactive", "sold", "deleted"] as const;
+export const PROPERTY_VIEWS = ["all", "active", "inactive", "sold", "rented", "deleted"] as const;
 export type PropertyView = (typeof PROPERTY_VIEWS)[number];
 
 export const PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -69,6 +82,9 @@ export type PropertyInput = {
   location: string; // Full address (older imports keep their address here)
   // Owner & broker
   ownerId: string;
+  ownerName: string;
+  brokerId: string;
+  brokerEmail: string;
   ownerMobile: string;
   ownerEmail: string;
   sourceChannel: string;
@@ -138,6 +154,9 @@ export const EMPTY_PROPERTY: PropertyInput = {
   country: "India",
   location: "",
   ownerId: "",
+  ownerName: "",
+  brokerId: "",
+  brokerEmail: "",
   ownerMobile: "",
   ownerEmail: "",
   sourceChannel: "",
@@ -152,7 +171,7 @@ const TEXT_LIMITS = {
   plotAreaUnit: 20, floorNumber: 20, wing: 40, unitNumber: 40, building: 120,
   furnishing: 40, parking: 40, facing: 20,
   street: 160, locality: 160, landmark: 160, areaName: 120, city: 80, state: 80, country: 80, location: 240,
-  ownerId: 60, ownerMobile: 20, ownerEmail: 160, sourceChannel: 80, brokerFirstName: 80, brokerMobile: 20,
+  ownerId: 60, ownerName: 120, brokerId: 60, brokerEmail: 160, ownerMobile: 20, ownerEmail: 160, sourceChannel: 80, brokerFirstName: 80, brokerMobile: 20,
   internalComments: 2000, description: 2000,
 } as const;
 type TextKey = keyof typeof TEXT_LIMITS;
@@ -232,7 +251,7 @@ export function validatePropertyInput(raw: unknown):
 
   return {
     ok: true,
-    value: { ...text, ...numbers, category, propertyFor, gst, status: r.status as PropertyStatus },
+    value: { ...text, ...numbers, category, propertyFor, gst, status: normalizePropertyStatus(r.status as PropertyStatus, propertyFor ?? "") },
   };
 }
 

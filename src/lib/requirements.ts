@@ -94,7 +94,7 @@ export const EMPTY_REQUIREMENT: RequirementInput = {
 
 const TEXT_LIMITS = {
   propertyType: 60, clientName: 120, mobile: 40, email: 160, contactCode: 40, beds: 40,
-  areas: 1000, city: 80, assignedTo: 80, source: 80, comments: 4000,
+  areas: 1000, city: 80, assignedTo: 1000, source: 80, comments: 4000,
 } as const;
 
 export function validateRequirementInput(raw: unknown): { ok: true; value: RequirementInput } | { ok: false; error: string } {

@@ -14,7 +14,9 @@ import {
   PARKING_OPTIONS,
   PROPERTY_CATEGORIES,
   PROPERTY_FOR,
-  PROPERTY_STATUSES,
+  propertyStatusOptions,
+  normalizePropertyStatus,
+  type PropertyStatus,
   SUB_TYPES,
   validatePropertyInput,
   type PropertyCategory,
@@ -108,7 +110,7 @@ export function PropertyFormModal({ initial, onCancel, onSaved }: {
   onSaved: (property: PropertyRecord) => void;
 }) {
   const { owners } = useLeadsStore();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(initial ?? EMPTY_PROPERTY));
+  const [draft, setDraft] = useState<Draft>(() => toDraft(initial ? { ...initial, status: normalizePropertyStatus(initial.status, initial.propertyFor ?? "") } : EMPTY_PROPERTY));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -121,6 +123,7 @@ export function PropertyFormModal({ initial, onCancel, onSaved }: {
   function set(name: keyof PropertyInput, value: string) {
     setDraft((d) => {
       const next = { ...d, [name]: value };
+      if (name === "propertyFor") next.status = normalizePropertyStatus(d.status as PropertyStatus, value);
       if (name === "category") {
         const subTypes = value ? SUB_TYPES[value as PropertyCategory] : [];
         if (!subTypes.includes(next.subType)) next.subType = subTypes[0] ?? "";
@@ -184,7 +187,7 @@ export function PropertyFormModal({ initial, onCancel, onSaved }: {
             <SelectField name="category" label="Category" options={PROPERTY_CATEGORIES} {...f} />
             <SelectField name="subType" label="Property sub type" options={category ? SUB_TYPES[category] : []} {...f} />
             <TextField name="title" label="Property name" placeholder="e.g. Sea-facing 3 BHK" span={2} {...f} />
-            <SelectField name="status" label="Property status" options={PROPERTY_STATUSES} {...f} />
+            <SelectField name="status" label="Property status" options={propertyStatusOptions(draft.propertyFor)} {...f} />
             <TextField name="project" label="Project name" list="pf-projects" span={2} {...f} />
             <SelectField name="assignedTo" label="Assigned to" options={owners} {...f} />
           </Section>
@@ -225,12 +228,25 @@ export function PropertyFormModal({ initial, onCancel, onSaved }: {
           </Section>
 
           <Section title="Owner & broker">
-            <TextField name="ownerId" label="Owner ID" {...f} />
-            <TextField name="ownerMobile" label="Owner mobile" type="tel" placeholder="+91 98765 43210" {...f} />
-            <TextField name="ownerEmail" label="Owner email ID" type="email" {...f} />
+            <details className="rounded-lg border border-slate-200 p-3 sm:col-span-3">
+              <summary className="cursor-pointer text-[13px] font-medium text-slate-700">Owner ID</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <TextField name="ownerId" label="Owner ID" {...f} />
+                <TextField name="ownerName" label="Owner name" {...f} />
+                <TextField name="ownerMobile" label="Owner mobile" type="tel" {...f} />
+                <TextField name="ownerEmail" label="Owner email" type="email" {...f} />
+              </div>
+            </details>
+            <details className="rounded-lg border border-slate-200 p-3 sm:col-span-3">
+              <summary className="cursor-pointer text-[13px] font-medium text-slate-700">Broker ID</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <TextField name="brokerId" label="Broker ID" {...f} />
+                <TextField name="brokerFirstName" label="Broker first name" {...f} />
+                <TextField name="brokerMobile" label="Broker mobile" type="tel" {...f} />
+                <TextField name="brokerEmail" label="Broker email" type="email" {...f} />
+              </div>
+            </details>
             <TextField name="sourceChannel" label="Source channel" {...f} />
-            <TextField name="brokerFirstName" label="Broker first name" {...f} />
-            <TextField name="brokerMobile" label="Broker mobile" type="tel" {...f} />
           </Section>
 
           <Section title="Comments">

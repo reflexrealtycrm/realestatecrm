@@ -16,7 +16,7 @@ if (!rowsFile || !matchesFile || !batch || !/^[\w.-]{3,60}$/.test(batch)) {
   process.exit(1);
 }
 
-const STATUS = { Available: "Active", Sold: "Sold", Rented: "Inactive", InActive: "Inactive" };
+const STATUS = { Available: "Active", Sold: "Sold", Rented: "Rented", InActive: "Inactive" };
 // "13-01-2022 18:44:31" (India time) → ISO timestamp.
 function toTimestamp(v) {
   const m = /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(text(v));
