@@ -1,5 +1,7 @@
 "use client";
 
+import { AssigneePicker } from "@/components/AssigneePicker";
+
 import { useState } from "react";
 import { LinkedProperties } from "@/components/properties/LinkedProperties";
 import { LeadContactCard } from "@/components/contacts/LeadContactCard";
@@ -97,6 +99,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
   const [extraDetailsOpen, setExtraDetailsOpen] = useState(true);
 
   // Add Task form
+  const [taskAssignees, setTaskAssignees] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDue, setTaskDue] = useState("2026-12-04");
   const [taskPriority, setTaskPriority] = useState<"High" | "Medium" | "Low">("High");
@@ -619,14 +622,15 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!taskTitle.trim()) return;
+                if (!taskTitle.trim() || !(taskAssignees ?? lead.owner)) return;
                 addTask(lead.id, {
                   title: taskTitle.trim(),
                   dueDate: taskDue,
                   priority: taskPriority,
-                  assignee: lead.owner,
+                  assignee: taskAssignees ?? lead.owner,
                 });
                 setTaskTitle("");
+                setTaskAssignees(null);
               }}
               className="space-y-2 rounded-lg border border-[#e5e7eb] bg-[#f8f9fb] p-3"
             >
@@ -640,6 +644,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                 placeholder="e.g. Call client to confirm weekend site visit..."
                 className="w-full rounded-md border border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[12px] focus:border-[#6d28d9] focus:outline-none"
               />
+              <AssigneePicker value={taskAssignees ?? lead.owner} options={owners} onChange={setTaskAssignees} />
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="date"
@@ -660,7 +665,8 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                 </select>
                 <button
                   type="submit"
-                  className="ml-auto rounded-md bg-red-600 px-3 py-1 text-[11.5px] font-medium text-white hover:bg-red-700"
+                  disabled={!(taskAssignees ?? lead.owner)}
+                  className="ml-auto rounded-md bg-red-600 px-3 py-1 text-[11.5px] font-medium text-white hover:bg-red-700 disabled:opacity-50"
                 >
                   Add Task
                 </button>

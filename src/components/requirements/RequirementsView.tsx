@@ -1,5 +1,7 @@
 "use client";
 
+import { AssigneePicker } from "@/components/AssigneePicker";
+
 import { Fragment, useEffect, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Search } from "lucide-react";
 import { ExportButton } from "@/components/ExportButton";
@@ -39,7 +41,7 @@ export function RequirementsView() {
   const [menu, setMenu] = useState<string | null>(null);
   const [form, setForm] = useState<{ mode: "add" } | { mode: "edit"; requirement: RequirementRecord } | null>(null);
   const [notice, setNotice] = useState("");
-  const { isManager } = useLeadsStore();
+  const { isManager, owners } = useLeadsStore();
 
   const flash = (message: string) => {
     setNotice(message);
@@ -161,10 +163,7 @@ export function RequirementsView() {
             <option value="">Status: All</option>
             {data?.options.statuses.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
-          <select value={filters.assignedTo} onChange={(e) => setFilter("assignedTo", e.target.value)} aria-label="Assigned to" className={selectClass(Boolean(filters.assignedTo))}>
-            <option value="">Assigned to: All</option>
-            {data?.options.assignees.map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
+          <AssigneePicker value={filters.assignedTo} options={data?.options.assignees ?? []} onChange={(value) => setFilter("assignedTo", value)} />
           {anyFilter && (
             <button type="button" onClick={() => { setFilters({ purpose: "", category: "", status: "", assignedTo: "", beds: "" }); setPage(1); }} className="text-[12.5px] font-medium text-blue-600 hover:underline">
               Clear filters
@@ -306,6 +305,7 @@ export function RequirementsView() {
 
       {form && (
         <RequirementFormModal
+          assignees={[...owners, ...(data?.options.assignees ?? [])]}
           initial={form.mode === "edit" ? form.requirement : undefined}
           onCancel={() => setForm(null)}
           onSaved={(saved) => {

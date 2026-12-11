@@ -29,7 +29,7 @@ export async function PATCH(request: Request, context: RouteContext<"/api/proper
     values = [id, access.userName, ...inputValues(parsed.value)];
   } else if ("status" in body) {
     if (!PROPERTY_STATUSES.includes(body.status as PropertyStatus)) return jsonError("Choose a valid status.", 400);
-    sql = "UPDATE propdesk.properties SET status = $2, updated_by = $3, updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING *";
+    sql = "UPDATE propdesk.properties SET status = CASE WHEN property_for = 'Rent' AND $2 = 'Sold' THEN 'Rented' WHEN property_for = 'Sale' AND $2 = 'Rented' THEN 'Sold' ELSE $2 END, updated_by = $3, updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING *";
     values = [id, body.status, access.userName];
   } else if ("interestedLeadIds" in body) {
     const ids = body.interestedLeadIds;

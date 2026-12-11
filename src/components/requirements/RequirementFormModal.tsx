@@ -1,5 +1,7 @@
 "use client";
 
+import { AssigneePicker } from "@/components/AssigneePicker";
+
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import {
@@ -23,9 +25,11 @@ const toNumber = (v: string) => (v.trim() === "" ? null : Number(v.replace(/[,\s
 
 export function RequirementFormModal({
   initial,
+  assignees,
   onCancel,
   onSaved,
 }: {
+  assignees: readonly string[];
   initial?: RequirementRecord;
   onCancel: () => void;
   onSaved: (saved: RequirementRecord) => void;
@@ -65,7 +69,7 @@ export function RequirementFormModal({
     }
   }
 
-  const text = (k: "clientName" | "mobile" | "email" | "contactCode" | "propertyType" | "beds" | "areas" | "city" | "assignedTo" | "source", label: string, hint?: string) => (
+  const text = (k: "clientName" | "mobile" | "email" | "contactCode" | "propertyType" | "beds" | "areas" | "city" | "source", label: string, hint?: string) => (
     <label className={labelClass}>
       {label}
       <input
@@ -125,7 +129,7 @@ export function RequirementFormModal({
               {text("mobile", "Mobile")}
               {text("email", "Email")}
               {text("contactCode", "Contact code", "e.g. CLIENT_20123")}
-              {text("assignedTo", "Assigned to")}
+              <AssigneePicker value={draft.assignedTo} options={assignees} onChange={(value) => set("assignedTo", value)} />
               {text("source", "Source")}
             </div>
           </section>

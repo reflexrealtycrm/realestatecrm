@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Pencil, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { formatDateTime, formatINR, formatINRShort, getInitials } from "@/lib/format";
-import { PROPERTY_STATUSES, describeLocation, describeType, formatArea, type PropertyRecord } from "@/lib/properties";
+import { propertyStatusOptions, describeLocation, describeType, formatArea, type PropertyRecord } from "@/lib/properties";
 import { updateProperty } from "./api";
 import { CategoryIcon, StatusBadge } from "./PropertyVisuals";
 
@@ -74,9 +74,9 @@ export function PropertyDrawer({ property: p, canDelete, onClose, onEdit, onDele
       ...(p.location ? [["Full address", p.location, true] as [string, string, boolean]] : []),
     ] },
     { title: "Owner & broker", rows: [
-      ["Owner ID", dash(p.ownerId)], ["Owner mobile", dash(p.ownerMobile)],
+      ["Owner ID", dash(p.ownerId)], ["Owner name", dash(p.ownerName)], ["Owner mobile", dash(p.ownerMobile)],
       ["Owner email", dash(p.ownerEmail), true], ["Source channel", dash(p.sourceChannel)],
-      ["Broker name", dash(p.brokerFirstName)], ["Broker mobile", dash(p.brokerMobile)],
+      ["Broker ID", dash(p.brokerId)], ["Broker email", dash(p.brokerEmail)], ["Broker name", dash(p.brokerFirstName)], ["Broker mobile", dash(p.brokerMobile)],
     ] },
     { title: "Record", rows: [
       ["Created", `${formatDateTime(p.createdAt)}${p.createdBy ? ` · ${p.createdBy}` : ""}`, true],
@@ -130,7 +130,7 @@ export function PropertyDrawer({ property: p, canDelete, onClose, onEdit, onDele
             <section aria-labelledby="pd-status">
               <h3 id="pd-status" className="mb-2 text-[12px] font-medium uppercase tracking-wide text-slate-400">Status</h3>
               <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Change status">
-                {PROPERTY_STATUSES.map((s) => (
+                {propertyStatusOptions(p.propertyFor ?? "").map((s) => (
                   <button
                     key={s}
                     type="button"

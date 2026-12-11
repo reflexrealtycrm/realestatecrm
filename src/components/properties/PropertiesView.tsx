@@ -57,6 +57,7 @@ const VIEW_TABS: { view: PropertyView; label: string }[] = [
   { view: "active", label: "Active" },
   { view: "inactive", label: "Inactive" },
   { view: "sold", label: "Sold" },
+  { view: "rented", label: "Rented" },
   { view: "deleted", label: "Deleted" },
 ];
 
@@ -416,8 +417,8 @@ export function PropertiesView() {
                   <td className="px-4 py-3">
                     {view === "deleted" ? (
                       <span className="text-[12px] text-slate-400">Deleted</span>
-                    ) : p.status === "Sold" ? (
-                      <StatusBadge status="Sold" />
+                    ) : p.status === "Sold" || p.status === "Rented" ? (
+                      <StatusBadge status={p.status} />
                     ) : (
                       <button
                         type="button"

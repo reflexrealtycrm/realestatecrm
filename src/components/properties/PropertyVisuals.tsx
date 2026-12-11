@@ -4,6 +4,7 @@ import type { PropertyCategory, PropertyStatus } from "@/lib/properties";
 const STATUS_STYLES: Record<PropertyStatus, { dot: string; badge: string }> = {
   Active: { dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
   Inactive: { dot: "bg-slate-400", badge: "bg-slate-100 text-slate-600 ring-slate-500/20" },
+  Rented: { dot: "bg-violet-500", badge: "bg-violet-50 text-violet-700 ring-violet-600/20" },
   Sold: { dot: "bg-blue-500", badge: "bg-blue-50 text-blue-700 ring-blue-600/20" },
 };
 

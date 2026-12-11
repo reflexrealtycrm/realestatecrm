@@ -1,5 +1,7 @@
 "use client";
 
+import { AssigneePicker } from "@/components/AssigneePicker";
+
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { csvFileName, toCsv } from "@/lib/csv";
@@ -74,7 +76,7 @@ export function LeadsView() {
       : "Today's Work Leads",
   );
   const [statusFilter, setStatusFilter] = useState<LeadRecordStatus | "All">("All");
-  const [ownerFilter, setOwnerFilter] = useState<string>("All");
+  const [ownerFilter, setOwnerFilter] = useState<string>("");
   const [sourceFilter, setSourceFilter] = useState<LeadSource | "All">("All");
   const [budgetFilter, setBudgetFilter] = useState<BudgetRange | "All">("All");
   const [stageFilter, setStageFilter] = useState<LeadStage | "All">(
@@ -112,7 +114,7 @@ export function LeadsView() {
       if (statusFilter !== "All" && lead.recordStatus !== statusFilter) {
         return false;
       }
-      if (ownerFilter !== "All" && lead.owner !== ownerFilter) {
+      if (ownerFilter && !ownerFilter.split(", ").includes(lead.owner)) {
         return false;
       }
       if (sourceFilter !== "All" && lead.source !== sourceFilter) {
@@ -255,7 +257,7 @@ export function LeadsView() {
             type="button"
             onClick={() => {
               setQuery("");
-              setOwnerFilter("All");
+              setOwnerFilter("");
               setSourceFilter("All");
               setBudgetFilter("All");
               setStageFilter("All");
@@ -418,27 +420,7 @@ export function LeadsView() {
             )}
           </div>
 
-          {/* Owner Filter */}
-          <div className="relative inline-flex items-center">
-            <select
-              aria-label="Filter by owner"
-              value={ownerFilter}
-              onChange={(e) => setOwnerFilter(e.target.value)}
-              className={`appearance-none rounded-md border py-1 pl-2.5 pr-6 text-[11.5px] font-medium focus:outline-none ${
-                ownerFilter !== "All"
-                  ? "border-[#6d28d9] bg-[#f5f3ff] text-[#5b21b6]"
-                  : "border-[#e5e7eb] bg-white text-zinc-700"
-              }`}
-            >
-              <option value="All">Owner</option>
-              {owners.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-1.5 size-3 text-zinc-400" />
-          </div>
+          <AssigneePicker value={ownerFilter} options={owners} onChange={setOwnerFilter} />
 
           {/* Sort Control (Updated At ↓) */}
           <div className="inline-flex items-center overflow-hidden rounded-md border border-[#e5e7eb] bg-white text-[11.5px] text-zinc-700">
@@ -578,7 +560,7 @@ export function LeadsView() {
               setSourceFilter("All");
               setBudgetFilter("All");
               setStageFilter("All");
-              setOwnerFilter("All");
+              setOwnerFilter("");
               setStatusFilter("All");
               setTodaysFollowUpOnly(false);
               setOverdueOnly(false);
