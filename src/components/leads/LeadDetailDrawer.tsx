@@ -5,6 +5,7 @@ import { AssigneePicker } from "@/components/AssigneePicker";
 import { useState } from "react";
 import { LinkedProperties } from "@/components/properties/LinkedProperties";
 import { LeadContactCard } from "@/components/contacts/LeadContactCard";
+import { importedProject } from "@/lib/projects";
 import {
   Activity,
   ArrowRight,
@@ -44,7 +45,7 @@ import {
   type LeadRecordStatus,
   type LeadStage,
 } from "@/lib/data";
-import { formatDateTime, formatTimelineGroup, getInitials } from "@/lib/format";
+import { formatDateTime, formatINRShort, formatTimelineGroup, getInitials } from "@/lib/format";
 import { useLeadsStore } from "../LeadsProvider";
 import { LeadNotesTab } from "./LeadNotesTab";
 import { LeadSiteVisitsTab } from "./LeadSiteVisitsTab";
@@ -109,6 +110,7 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
   const [detailExtraVal, setDetailExtraVal] = useState("");
 
   const stageMeta = STAGE_META[lead.stage];
+  const project = lead.projectsInterestedIn?.trim() || importedProject(lead) || "";
   const openTasks = lead.tasks.filter((t) => !t.completed).length;
 
   function startEdit(key: string, currentValue: string) {
@@ -332,10 +334,10 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
           <SummaryRow
             icon={Building2}
             label="Projects Interested In"
-            value={lead.projectsInterestedIn}
+            value={project}
             editing={editingField === "projectsInterestedIn"}
             draft={fieldDraft}
-            onStart={() => startEdit("projectsInterestedIn", lead.projectsInterestedIn)}
+            onStart={() => startEdit("projectsInterestedIn", project)}
             onDraftChange={setFieldDraft}
             onSave={() => saveInlineField("projectsInterestedIn", "Projects Interested In")}
             onCancel={() => setEditingField(null)}
@@ -939,6 +941,9 @@ export function LeadDetailDrawer({ lead, onClose, onRequestStageMove }: Props) {
                       )
                     }
                   />
+                  {lead.budgetAmount > 0 && !lead.budgetRange && (
+                    <TextDetailRow label="Budget Amount" value={formatINRShort(lead.budgetAmount)} />
+                  )}
                   <SelectDetailRow
                     label="Buying Timeline"
                     value={lead.buyingTimeline}
@@ -1127,17 +1132,17 @@ function SummaryRow({
           <>
             <span
               className={`truncate font-medium ${
-                muted ? "text-zinc-400" : "text-zinc-900"
+                muted || !value.trim() ? "text-zinc-500" : "text-zinc-900"
               }`}
             >
-              {value}
+              {value.trim() || "Not recorded"}
             </span>
             {label !== "Source" && (
               <button
                 type="button"
                 onClick={onStart}
                 aria-label={`Edit ${label}`}
-                className="rounded p-0.5 text-zinc-400 opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-700 group-hover:opacity-100"
+                className="rounded p-0.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
               >
                 <Pencil className="size-3" />
               </button>

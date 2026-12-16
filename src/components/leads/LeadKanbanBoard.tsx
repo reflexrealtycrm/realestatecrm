@@ -11,7 +11,8 @@ import {
   StickyNote,
 } from "lucide-react";
 import { LEAD_STAGES, STAGE_META, type Lead, type LeadStage } from "@/lib/data";
-import { getInitials } from "@/lib/format";
+import { formatINRShort, getInitials } from "@/lib/format";
+import { importedProject } from "@/lib/projects";
 
 type Props = {
   leads: Lead[];
@@ -417,6 +418,11 @@ function LeadCard({
   isGhostSource?: boolean;
   onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
 }) {
+  const project = lead.projectsInterestedIn?.trim() || importedProject(lead);
+  const location = [lead.city?.trim(), project].filter(Boolean).join(" · ");
+  const phone = lead.phone?.trim();
+  const email = lead.email?.trim();
+  const budget = lead.budgetRange?.trim() || (lead.budgetAmount > 0 ? formatINRShort(lead.budgetAmount) : "");
   return (
     <article
       data-kanban-card={lead.id}
@@ -450,26 +456,31 @@ function LeadCard({
       </div>
 
       <div className="mt-2 space-y-1 text-[11px] text-zinc-600">
-        {lead.phone && (
+        {phone ? (
           <p className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-violet-50 px-2 py-1 text-[12px] font-semibold tabular-nums text-violet-900">
             <Phone className="size-3 shrink-0" aria-hidden />
-            <span className="break-all">{lead.phone}</span>
+            <span className="break-all">{phone}</span>
+          </p>
+        ) : (
+          <p className="flex items-center gap-1.5 text-zinc-500">
+            <Phone className="size-3 shrink-0 text-zinc-400" aria-hidden />
+            Phone not recorded
           </p>
         )}
         <p className="flex items-center gap-1.5 truncate">
           <Mail className="size-3 shrink-0 text-zinc-400" />
-          <span className="truncate">{lead.email}</span>
+          <span className={email ? "truncate" : "truncate text-zinc-500"}>{email || "Email not recorded"}</span>
         </p>
-        <p className="flex items-center gap-1.5 truncate">
-          <Building2 className="size-3 shrink-0 text-zinc-400" />
-          <span className="truncate">
-            {lead.city} · {lead.projectsInterestedIn.split(",")[0]}
-          </span>
-        </p>
+        {location && (
+          <p className="flex items-center gap-1.5 truncate">
+            <Building2 className="size-3 shrink-0 text-zinc-400" aria-hidden />
+            <span className="truncate">{location}</span>
+          </p>
+        )}
         <p className="flex items-center gap-1.5 truncate">
           <Layers className="size-3 shrink-0 text-zinc-400" />
           <span className="truncate">
-            {[lead.source, lead.requirementType, lead.budgetRange].filter(Boolean).join(" · ")}
+            {[lead.source, lead.requirementType, budget || "Budget not recorded"].filter(Boolean).join(" · ")}
           </span>
         </p>
       </div>
