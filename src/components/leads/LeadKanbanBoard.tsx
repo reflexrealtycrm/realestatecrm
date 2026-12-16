@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Building2,
   GripVertical,
@@ -32,6 +33,8 @@ type DragSession = {
   offsetX: number;
   offsetY: number;
   width: number;
+  source: HTMLElement | null;
+  fontFamily: string;
   active: boolean;
 };
 
@@ -69,13 +72,11 @@ export function LeadKanbanBoard({
   const dragRef = useRef<DragSession | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
 
-  const grouped = LEAD_STAGES.reduce<Record<LeadStage, Lead[]>>(
-    (acc, stage) => {
-      acc[stage] = leads.filter((l) => l.stage === stage);
-      return acc;
-    },
-    {} as Record<LeadStage, Lead[]>,
-  );
+  const grouped = useMemo(() => {
+    const columns = Object.fromEntries<Lead[]>(LEAD_STAGES.map((stage) => [stage, []])) as Record<LeadStage, Lead[]>;
+    for (const lead of leads) columns[lead.stage]?.push(lead);
+    return columns;
+  }, [leads]);
 
   const callbacksRef = useRef({
     onSelectLead,
@@ -94,19 +95,14 @@ export function LeadKanbanBoard({
   function computeDropTarget(
     clientX: number,
     clientY: number,
-    draggedId: string,
+    session: DragSession,
   ): DropTarget | null {
     const board = boardRef.current;
     if (!board) return null;
 
-    const colEls = Array.from(
-      board.querySelectorAll<HTMLElement>("[data-kanban-stage]"),
-    );
-    if (colEls.length === 0) return null;
-
-    let matchedCol: HTMLElement | null = null;
+    let matchedCol: Element | null = null;
     let bestDist = Infinity;
-    for (const col of colEls) {
+    for (const col of board.children) {
       const rect = col.getBoundingClientRect();
       if (clientX >= rect.left && clientX <= rect.right) {
         matchedCol = col;
@@ -120,20 +116,24 @@ export function LeadKanbanBoard({
       }
     }
 
-    if (!matchedCol) return null;
+    if (!(matchedCol instanceof HTMLElement)) return null;
     const stage = matchedCol.dataset.kanbanStage as LeadStage;
-    const cardEls = Array.from(
-      matchedCol.querySelectorAll<HTMLElement>("[data-kanban-card]"),
-    ).filter((el) => el.dataset.kanbanCard !== draggedId);
+    const stack = matchedCol.querySelector<HTMLElement>("[data-kanban-stack]");
+    const count = Number(stack?.dataset.kanbanStack ?? 0);
+    const sourceIndex = session.source?.parentElement === stack
+      ? Number(session.source?.dataset.kanbanIndex ?? -1)
+      : -1;
 
-    let index = cardEls.length;
-    for (let i = 0; i < cardEls.length; i++) {
-      const rect = cardEls[i].getBoundingClientRect();
-      const midY = rect.top + rect.height / 2;
-      if (clientY < midY) {
-        index = i;
-        break;
-      }
+    // Card wrappers are ordered vertically. Binary search avoids reading every
+    // preceding card's layout when dragging over a long column.
+    let index = 0;
+    let end = count - Number(sourceIndex >= 0);
+    while (stack && index < end) {
+      const middle = Math.floor((index + end) / 2);
+      const cardIndex = sourceIndex >= 0 && middle >= sourceIndex ? middle + 1 : middle;
+      const rect = stack.children[cardIndex].getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) end = middle;
+      else index = middle + 1;
     }
 
     return { stage, index };
@@ -146,6 +146,7 @@ export function LeadKanbanBoard({
 
     let frameId: number | null = null;
     let previousFrameTime: number | null = null;
+    let lastTarget: DropTarget | null = null;
 
     function requestDragFrame() {
       if (frameId === null) frameId = requestAnimationFrame(updateDrag);
@@ -159,6 +160,7 @@ export function LeadKanbanBoard({
 
       const { clientX, clientY, offsetX, offsetY } = current;
       const rect = board.getBoundingClientRect();
+      const target = computeDropTarget(clientX, clientY, current);
       const edge = Math.min(90, rect.width / 2);
       const leftPressure = Math.max(0, (rect.left + edge - clientX) / edge);
       const rightPressure = Math.max(0, (clientX - rect.right + edge) / edge);
@@ -184,12 +186,10 @@ export function LeadKanbanBoard({
         preview.style.transform = `translate3d(${clientX - offsetX}px, ${clientY - offsetY}px, 0) rotate(1.5deg)`;
       }
 
-      const target = computeDropTarget(clientX, clientY, current.lead.id);
-      setDropTarget((previous) =>
-        previous?.stage === target?.stage && previous?.index === target?.index
-          ? previous
-          : target,
-      );
+      if (lastTarget?.stage !== target?.stage || lastTarget?.index !== target?.index) {
+        lastTarget = target;
+        setDropTarget(target);
+      }
     }
 
     function onPointerMove(e: PointerEvent) {
@@ -219,7 +219,7 @@ export function LeadKanbanBoard({
       if (!current || e.pointerId !== current.pointerId) return;
 
       const target = current.active
-        ? computeDropTarget(e.clientX, e.clientY, current.lead.id)
+        ? computeDropTarget(e.clientX, e.clientY, current)
         : null;
       finishDrag();
 
@@ -251,15 +251,17 @@ export function LeadKanbanBoard({
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("scroll", requestDragFrame, { capture: true, passive: true });
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("scroll", requestDragFrame, true);
     };
   }, [isDragSessionOpen]);
 
-  function handleCardPointerDown(e: React.PointerEvent<HTMLElement>, lead: Lead) {
+  const handleCardPointerDown = useCallback((e: React.PointerEvent<HTMLElement>, lead: Lead) => {
     if (e.button !== 0 || dragRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const session: DragSession = {
@@ -272,11 +274,13 @@ export function LeadKanbanBoard({
       offsetX: e.clientX - rect.left,
       offsetY: e.clientY - rect.top,
       width: rect.width,
+      source: e.currentTarget.parentElement,
+      fontFamily: getComputedStyle(e.currentTarget).fontFamily,
       active: false,
     };
     dragRef.current = session;
     setDrag({ ...session });
-  }
+  }, []);
 
   const isActivelyDragging = Boolean(drag?.active);
 
@@ -289,109 +293,130 @@ export function LeadKanbanBoard({
           isActivelyDragging ? "select-none" : ""
         }`}
       >
-        {LEAD_STAGES.map((stage) => {
-          const meta = STAGE_META[stage];
-          const items = grouped[stage];
-          const isStageTargeted =
-            isActivelyDragging && dropTarget?.stage === stage;
-
-          let nonDraggedCounter = 0;
-          const totalNonDragged = items.filter(
-            (l) => !(isActivelyDragging && l.id === drag?.lead.id),
-          ).length;
-
-          return (
-            <section
-              key={stage}
-              data-kanban-stage={stage}
-              aria-label={`${stage} column`}
-              className={`flex w-[272px] shrink-0 flex-col rounded-lg border transition-colors ${
-                isStageTargeted
-                  ? "border-[#6d28d9] bg-[#f5f3ff]/80 ring-2 ring-[#6d28d9]/20"
-                  : "border-[#e5e7eb] bg-[#f4f5f7]"
-              }`}
-            >
-              {/* Stage Column Header */}
-              <div
-                className={`flex items-center justify-between rounded-t-[7px] border-b border-[#e5e7eb] border-t-[3px] px-3 py-2.5 ${meta.topBorder} ${meta.headerBg}`}
-              >
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span
-                    className={`size-2 shrink-0 rounded-full ${meta.dotColor}`}
-                    aria-hidden
-                  />
-                  <h3 className="truncate text-[12px] font-semibold text-zinc-900">
-                    {stage}
-                  </h3>
-                </div>
-                <span className="ml-2 shrink-0 rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 ring-1 ring-zinc-200/70">
-                  {items.length}
-                </span>
-              </div>
-
-              {/* Cards Stack — keeps source card visible as ghost slot while dragging */}
-              <div className="erino-scroll flex-1 space-y-2 overflow-y-auto p-2">
-                {items.map((lead) => {
-                  const isDraggedCard =
-                    isActivelyDragging && drag?.lead.id === lead.id;
-                  const currentIdx = isDraggedCard ? -1 : nonDraggedCounter++;
-                  const showInsertBefore =
-                    isStageTargeted &&
-                    !isDraggedCard &&
-                    dropTarget?.index === currentIdx;
-
-                  return (
-                    <div key={lead.id} className="relative">
-                      {showInsertBefore && <DropLine />}
-                      <LeadCard
-                        lead={lead}
-                        isSelected={selectedLeadId === lead.id}
-                        isGhostSource={isDraggedCard}
-                        onPointerDown={(e) => handleCardPointerDown(e, lead)}
-                      />
-                    </div>
-                  );
-                })}
-
-                {isStageTargeted && dropTarget?.index === totalNonDragged && (
-                  <div className="relative pt-1">
-                    <DropLine />
-                  </div>
-                )}
-
-                {items.length === 0 && !isStageTargeted && (
-                  <div className="rounded-lg border border-dashed border-zinc-300/80 px-3 py-6 text-center text-[11px] text-zinc-400">
-                    Drag leads here
-                  </div>
-                )}
-              </div>
-            </section>
-          );
-        })}
-
-        {/* Smooth Floating Card Preview while Dragging */}
-        {drag?.active && (
-          <div
-            ref={previewRef}
-            aria-hidden
-            style={{
-              position: "fixed",
-              left: 0,
-              top: 0,
-              transform: `translate3d(${drag.clientX - drag.offsetX}px, ${drag.clientY - drag.offsetY}px, 0) rotate(1.5deg)`,
-              width: drag.width,
-              zIndex: 70,
-              pointerEvents: "none",
-            }}
-            className="shadow-2xl will-change-transform"
-          >
-            <LeadCard lead={drag.lead} isSelected={false} isFloating />
-          </div>
-        )}
+        {LEAD_STAGES.map((stage) => (
+          <KanbanColumn
+            key={stage}
+            stage={stage}
+            items={grouped[stage]}
+            selectedLeadId={selectedLeadId}
+            draggedId={drag?.active && drag.lead.stage === stage ? drag.lead.id : null}
+            targetIndex={dropTarget?.stage === stage ? dropTarget.index : null}
+            onCardPointerDown={handleCardPointerDown}
+          />
+        ))}
       </div>
+
+      {/* Smooth Floating Card Preview while Dragging */}
+      {drag?.active && createPortal(
+        <div
+          ref={previewRef}
+          aria-hidden
+          style={{
+            position: "fixed",
+            left: 0,
+            top: 0,
+            transform: `translate3d(${drag.clientX - drag.offsetX}px, ${drag.clientY - drag.offsetY}px, 0) rotate(1.5deg)`,
+            width: drag.width,
+            fontFamily: drag.fontFamily,
+            zIndex: 70,
+            pointerEvents: "none",
+          }}
+          className="shadow-2xl will-change-transform"
+        >
+          <LeadCard lead={drag.lead} isSelected={false} isFloating />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
+
+const KanbanColumn = memo(function KanbanColumn({
+  stage,
+  items,
+  selectedLeadId,
+  draggedId,
+  targetIndex,
+  onCardPointerDown,
+}: {
+  stage: LeadStage;
+  items: Lead[];
+  selectedLeadId: string | null;
+  draggedId: string | null;
+  targetIndex: number | null;
+  onCardPointerDown: (e: React.PointerEvent<HTMLElement>, lead: Lead) => void;
+}) {
+  const meta = STAGE_META[stage];
+  const isStageTargeted = targetIndex !== null;
+  const totalNonDragged = items.length - Number(draggedId !== null);
+  let nonDraggedCounter = 0;
+
+  return (
+    <section
+      data-kanban-stage={stage}
+      aria-label={`${stage} column`}
+      className={`flex w-[272px] shrink-0 flex-col rounded-lg border bg-[#f4f5f7] ${
+        isStageTargeted
+          ? "border-[#6d28d9]"
+          : "border-[#e5e7eb]"
+      }`}
+    >
+      {/* Stage Column Header */}
+      <div
+        className={`flex items-center justify-between rounded-t-[7px] border-b border-[#e5e7eb] border-t-[3px] px-3 py-2.5 ${meta.topBorder} ${meta.headerBg} ${isStageTargeted ? "ring-2 ring-inset ring-violet-500" : ""}`}
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`size-2 shrink-0 rounded-full ${meta.dotColor}`}
+            aria-hidden
+          />
+          <h3 className="truncate text-[12px] font-semibold text-zinc-900">
+            {stage}
+          </h3>
+        </div>
+        <span className="ml-2 shrink-0 rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 ring-1 ring-zinc-200/70">
+          {items.length}
+        </span>
+      </div>
+
+      {/* Cards Stack — keeps source card visible as ghost slot while dragging */}
+      <div data-kanban-stack={items.length} className="erino-scroll flex-1 space-y-2 overflow-y-auto p-2">
+        {items.map((lead, index) => {
+          const isDraggedCard = draggedId === lead.id;
+          const currentIdx = isDraggedCard ? -1 : nonDraggedCounter++;
+          const showInsertBefore =
+            isStageTargeted &&
+            !isDraggedCard &&
+            targetIndex === currentIdx;
+
+          return (
+            <div key={lead.id} className="relative" data-kanban-index={index}>
+              {showInsertBefore && <DropLine />}
+              <LeadCard
+                lead={lead}
+                isSelected={selectedLeadId === lead.id}
+                isGhostSource={isDraggedCard}
+                onPointerDown={onCardPointerDown}
+              />
+            </div>
+          );
+        })}
+
+        {isStageTargeted && targetIndex === totalNonDragged && (
+          <div className="relative pt-1">
+            <DropLine />
+          </div>
+        )}
+
+        {items.length === 0 && !isStageTargeted && (
+          <div className="rounded-lg border border-dashed border-zinc-300/80 px-3 py-6 text-center text-[11px] text-zinc-400">
+            Drag leads here
+          </div>
+        )}
+      </div>
+    </section>
+  );
+});
 
 function DropLine() {
   return (
@@ -405,7 +430,7 @@ function DropLine() {
   );
 }
 
-function LeadCard({
+const LeadCard = memo(function LeadCard({
   lead,
   isSelected,
   isFloating,
@@ -416,7 +441,7 @@ function LeadCard({
   isSelected: boolean;
   isFloating?: boolean;
   isGhostSource?: boolean;
-  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>, lead: Lead) => void;
 }) {
   const project = lead.projectsInterestedIn?.trim() || importedProject(lead);
   const location = [lead.city?.trim(), project].filter(Boolean).join(" · ");
@@ -426,7 +451,7 @@ function LeadCard({
   return (
     <article
       data-kanban-card={lead.id}
-      onPointerDown={onPointerDown}
+      onPointerDown={onPointerDown ? (e) => onPointerDown(e, lead) : undefined}
       className={`group select-none rounded-lg border bg-white p-3 transition-shadow ${
         isFloating
           ? "border-[#6d28d9] ring-2 ring-[#6d28d9]/30"
@@ -536,4 +561,4 @@ function LeadCard({
       </div>
     </article>
   );
-}
+});
