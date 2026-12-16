@@ -51,7 +51,7 @@ export const OWNERS = [
 ] as const;
 
 export const PROJECTS = [
-  "9 Reflex",
+  "Nine Reflex",
   "Icon by Merx",
   "Spice Hills Wellness Retreat",
   "Skyline Towers, Pune",

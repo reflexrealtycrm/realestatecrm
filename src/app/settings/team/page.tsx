@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, UserPlus, Users } from "lucide-react";
+import { updateStaffTeam } from "@/components/crm-storage";
 import { Topbar } from "@/components/Topbar";
 import { SettingsTabs } from "../SettingsTabs";
-import { ROLE_LABELS, type StaffRoleName, type TeamResponse } from "@/lib/team";
+import { ROLE_LABELS, TEAM_NAMES, isTeamName, type StaffRoleName, type TeamMember, type TeamName, type TeamResponse } from "@/lib/team";
 
 const MIN_PASSWORD = 12;
 
@@ -47,7 +48,7 @@ export default function TeamSettingsPage() {
           <>
             {data.canManage && (
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-                <TeamList data={data} />
+                <TeamList data={data} onUpdated={() => setReload((n) => n + 1)} />
                 <AddMemberForm roles={data.assignableRoles} onCreated={() => setReload((n) => n + 1)} />
               </div>
             )}
@@ -74,13 +75,36 @@ function Card({ icon, title, subtitle, children }: { icon: React.ReactNode; titl
   );
 }
 
-function TeamList({ data }: { data: TeamResponse }) {
+function TeamList({ data, onUpdated }: { data: TeamResponse; onUpdated: () => void }) {
+  const [savingMember, setSavingMember] = useState("");
+  const [error, setError] = useState("");
+
+  async function assignTeam(member: TeamMember, team: TeamName | "") {
+    setSavingMember(member.id);
+    setError("");
+    try {
+      const response = await fetch("/api/team", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: member.id, team }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      updateStaffTeam(member.name, team || null);
+      onUpdated();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not update the team.");
+    } finally {
+      setSavingMember("");
+    }
+  }
+
   return (
     <Card icon={<Users className="size-4" />} title="Team members" subtitle={`${data.members.length} people can sign in`}>
+      {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-[13px]">
           <thead className="text-[11.5px] uppercase tracking-wide text-slate-400">
-            <tr><th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">Email (login ID)</th><th className="pb-2 font-medium">Role</th><th className="pb-2 font-medium">Added</th></tr>
+            <tr><th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">Email (login ID)</th><th className="pb-2 font-medium">Role</th><th className="pb-2 font-medium">Team</th><th className="pb-2 font-medium">Added</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {data.members.map((m) => (
@@ -91,6 +115,19 @@ function TeamList({ data }: { data: TeamResponse }) {
                   <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-medium ${m.role === "admin" || m.role === "subadmin" ? "bg-slate-950 text-white" : "bg-slate-100 text-slate-700"}`}>
                     {ROLE_LABELS[m.role] ?? m.role}
                   </span>
+                </td>
+                <td className="py-2.5 pr-3 text-slate-600">
+                  {data.assignableRoles.includes(m.role) ? (
+                    <select aria-label={`Team for ${m.name}`} value={m.team ?? ""}
+                      disabled={Boolean(savingMember)} className="rounded-md border border-slate-200 px-2 py-1"
+                      onChange={(event) => {
+                        const team = event.target.value;
+                        if (team === "" || isTeamName(team)) void assignTeam(m, team);
+                      }}>
+                      <option value="">Unassigned</option>
+                      {TEAM_NAMES.map((team) => <option key={team}>{team}</option>)}
+                    </select>
+                  ) : m.team ?? "Unassigned"}
                 </td>
                 <td className="py-2.5 text-slate-500">{new Date(m.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</td>
               </tr>
@@ -118,6 +155,7 @@ function AddMemberForm({ roles, onCreated }: { roles: StaffRoleName[]; onCreated
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [team, setTeam] = useState<TeamName | "">("");
   const [role, setRole] = useState<StaffRoleName>("sales");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -130,11 +168,12 @@ function AddMemberForm({ roles, onCreated }: { roles: StaffRoleName[]; onCreated
       const response = await fetch("/api/team", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, role }),
+        body: JSON.stringify({ name, email, password, role, team }),
       });
       if (!response.ok) throw new Error(await readError(response));
       setMessage({ ok: true, text: `${name} can now sign in with ${email.trim().toLowerCase()}. Share the password with them privately.` });
-      setName(""); setEmail(""); setPassword(""); setRole("sales");
+      updateStaffTeam(name.trim(), team || null);
+      setName(""); setEmail(""); setPassword(""); setRole("sales"); setTeam("");
       onCreated();
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : "Could not create the account." });
@@ -158,6 +197,14 @@ function AddMemberForm({ roles, onCreated }: { roles: StaffRoleName[]; onCreated
             {roles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select>
           <p className="mt-1 text-[11.5px] text-slate-500">Sales see only their own leads. Managers, sub-admins and admins see all leads.</p>
+        </div>
+        <div>
+          <label htmlFor="new-team" className={label}>Team</label>
+          <select id="new-team" value={team} className={input}
+            onChange={(event) => setTeam(TEAM_NAMES.find((name) => name === event.target.value) ?? "")}>
+            <option value="">Unassigned</option>
+            {TEAM_NAMES.map((name) => <option key={name}>{name}</option>)}
+          </select>
         </div>
         {message && <p role={message.ok ? "status" : "alert"} className={`rounded-lg border p-2 text-[12.5px] ${message.ok ? "border-slate-200 bg-slate-50 text-slate-700" : "border-slate-300 bg-slate-50 font-medium text-slate-900"}`}>{message.text}</p>}
         <button type="submit" disabled={saving || password.length < MIN_PASSWORD} className={`${primaryButton} w-full`}>{saving ? "Creating…" : "Create login"}</button>

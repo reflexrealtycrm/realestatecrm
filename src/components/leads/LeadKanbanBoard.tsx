@@ -437,7 +437,7 @@ function LeadCard({
             className="size-3.5 shrink-0 text-zinc-300 opacity-0 transition-opacity group-hover:opacity-100"
             aria-hidden
           />
-          <h4 className="truncate text-[12.5px] font-semibold text-zinc-900">
+          <h4 className="break-words text-[14px] font-bold leading-snug text-zinc-950">
             {lead.name}
           </h4>
         </div>
@@ -450,10 +450,12 @@ function LeadCard({
       </div>
 
       <div className="mt-2 space-y-1 text-[11px] text-zinc-600">
-        <p className="flex items-center gap-1.5 truncate">
-          <Phone className="size-3 shrink-0 text-zinc-400" />
-          <span className="truncate">{lead.phone}</span>
-        </p>
+        {lead.phone && (
+          <p className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-violet-50 px-2 py-1 text-[12px] font-semibold tabular-nums text-violet-900">
+            <Phone className="size-3 shrink-0" aria-hidden />
+            <span className="break-all">{lead.phone}</span>
+          </p>
+        )}
         <p className="flex items-center gap-1.5 truncate">
           <Mail className="size-3 shrink-0 text-zinc-400" />
           <span className="truncate">{lead.email}</span>

@@ -1,4 +1,5 @@
 import { getMigrations } from "better-auth/db/migration";
+import { TEAM_SCHEMA_SQL } from "../src/server/team-schema.mjs";
 import { getServerServices } from "../src/server/auth.mjs";
 import { PROPERTIES_SCHEMA_SQL } from "../src/server/properties-schema.mjs";
 import { CONTACTS_SCHEMA_SQL } from "../src/server/contacts-schema.mjs";
@@ -17,6 +18,7 @@ try {
     await client.query("SELECT pg_advisory_xact_lock(614975389)");
     const migrations = await getMigrations(services.auth.options);
     await migrations.runMigrations();
+    await client.query(TEAM_SCHEMA_SQL);
     // Staff created before roles existed keep full access: make them managers once.
     // New staff get "sales" from the auth config unless create-staff says otherwise.
     await client.query(`UPDATE propdesk_user SET role = 'manager' WHERE role IS NULL`);

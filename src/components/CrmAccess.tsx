@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { canImportBrowserLeads, connectCrm, flushCrmSaves, updateCrmRecords, useCrmSaveError } from "./crm-storage";
 import type { Lead } from "@/lib/data";
 import { RealtyBackdrop } from "./RealtyBackdrop";
@@ -13,11 +13,13 @@ export const useSignOut = () => useContext(SignOutContext);
 
 export function CrmAccess({ children, databaseConfigured = true }: { children: ReactNode; databaseConfigured?: boolean }) {
   const [status, setStatus] = useState<"loading" | "signed-out" | "ready" | "unavailable">("loading");
+  const signInPending = useRef(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState("");
   const [browserLeads, setBrowserLeads] = useState<Lead[]>([]);
   const saveError = useCrmSaveError();
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!databaseConfigured) {
       setStatus("signed-out");
       return;
@@ -39,33 +41,46 @@ export function CrmAccess({ children, databaseConfigured = true }: { children: R
     } catch {
       setStatus("unavailable");
     }
-  }
+  }, [databaseConfigured]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
-  }, []);
+  }, [load]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (signInPending.current) return;
     if (!databaseConfigured) {
       setError("Staff sign-in requires a configured database. You can explore the demo below.");
       return;
     }
     setError("");
     const form = new FormData(event.currentTarget);
+    signInPending.current = true;
+    setSigningIn(true);
     try {
       const response = await fetch("/api/auth/sign-in/email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
+        body: JSON.stringify({ email: String(form.get("email") ?? "").trim(), password: form.get("password") }),
+        signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) {
-        setError("Sign-in failed. Check your staff email and password.");
+        setError(response.status === 429
+          ? "Too many sign-in attempts. Try again in a minute."
+          : response.status >= 500
+            ? "Could not reach the sign-in service. Try again."
+            : "Sign-in failed. Check your staff email and password.");
+        signInPending.current = false;
+        setSigningIn(false);
         return;
       }
-      await load();
+      // Start the signed-in workspace with a fresh request carrying the new session cookie.
+      window.location.reload();
     } catch {
-      setError("Could not reach the sign-in service.");
+      signInPending.current = false;
+      setSigningIn(false);
+      setError("Could not reach the sign-in service. Try again.");
     }
   }
 
@@ -147,7 +162,7 @@ export function CrmAccess({ children, databaseConfigured = true }: { children: R
           </div>
         )}
         {status === "signed-out" && (
-          <form className="realty-login-form" onSubmit={signIn}>
+          <form className="realty-login-form" onSubmit={signIn} aria-busy={signingIn}>
             <label className="grid gap-1 text-sm">
               Staff email
               <input className="realty-input" name="email" type="email" placeholder="you@company.com" autoComplete="username" required />
@@ -157,7 +172,7 @@ export function CrmAccess({ children, databaseConfigured = true }: { children: R
               <input className="realty-input" name="password" type="password" placeholder="Enter your password" autoComplete="current-password" required />
             </label>
             {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-            <button className="realty-submit">Sign in</button>
+            <button className="realty-submit disabled:opacity-60" type="submit" disabled={signingIn}>{signingIn ? "Signing in…" : "Sign in"}</button>
           </form>
         )}
         {!databaseConfigured && status === "signed-out" && (

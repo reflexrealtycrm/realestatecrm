@@ -55,8 +55,9 @@ export const MIN_PASSWORD_LENGTH = 12;
 /**
  * Creates a staff login. Public sign-up stays disabled; this temporarily allows it for one call.
  * Throws Error("EMAIL_TAKEN") if the email already has an account.
+ * @param {{ email: string, name: string, password: string, role: string, team?: string | null }} staff
  */
-export async function createStaffAccount({ email, name, password, role }) {
+export async function createStaffAccount({ email, name, password, role, team = null }) {
   if (!STAFF_ROLES.includes(role)) throw new Error("INVALID_ROLE");
   const { auth, pool } = getServerServices();
   const normalizedEmail = email.trim().toLowerCase();
@@ -70,6 +71,10 @@ export async function createStaffAccount({ email, name, password, role }) {
     body: { email: normalizedEmail, name: name.trim(), password },
   });
   // The role field is not accepted from sign-up input, so set it directly.
-  await pool.query("UPDATE propdesk_user SET role = $1 WHERE id = $2", [role, user.id]);
-  return { id: user.id, email: normalizedEmail, name: name.trim(), role };
+  if (team === null) {
+    await pool.query("UPDATE propdesk_user SET role = $1 WHERE id = $2", [role, user.id]);
+  } else {
+    await pool.query("UPDATE propdesk_user SET role = $1, team = $2 WHERE id = $3", [role, team, user.id]);
+  }
+  return { id: user.id, email: normalizedEmail, name: name.trim(), role, team };
 }

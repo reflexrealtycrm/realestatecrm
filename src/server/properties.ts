@@ -134,6 +134,7 @@ const VIEW_SQL: Record<PropertyView, string> = {
 
 export type ListQuery = {
   view: PropertyView;
+  sort: "recent" | "priceAsc" | "priceDesc";
   category: PropertyCategory | "all";
   q: string;
   page: number;
@@ -154,6 +155,7 @@ export function parseListQuery(url: URL): ListQuery {
     (allowed.includes(value as T) ? (value as T) : "");
   return {
     view: pick(get("view"), PROPERTY_VIEWS) || "all",
+    sort: pick(get("sort"), ["priceAsc", "priceDesc"] as const) || "recent",
     category: pick(get("category"), PROPERTY_CATEGORIES) || "all",
     q: get("q").slice(0, 100),
     page: Math.max(1, Number.parseInt(get("page"), 10) || 1),
@@ -208,7 +210,10 @@ export async function listProperties(pool: Pool, query: ListQuery): Promise<Prop
 
   const where = `${base} AND ${viewSql} AND ${categorySql}`;
   const pageParams = [...params, query.pageSize, (query.page - 1) * query.pageSize];
-  const order = query.view === "deleted" ? "deleted_at DESC, id" : "created_at DESC, id";
+  const recentOrder = query.view === "deleted" ? "deleted_at DESC, id" : "created_at DESC, id";
+  const order = query.sort === "recent"
+    ? recentOrder
+    : `coalesce(nullif(price, 0), nullif(expected_rent, 0)) ${query.sort === "priceAsc" ? "ASC" : "DESC"} NULLS LAST, ${recentOrder}`;
 
   const [counts, total, items, options] = await Promise.all([
     pool.query<Record<string, string>>(countsSql, params),

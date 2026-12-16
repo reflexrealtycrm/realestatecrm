@@ -1,5 +1,6 @@
 "use client";
 
+import type { StaffTeam, TeamName } from "@/lib/team";
 import { useState, useSyncExternalStore } from "react";
 
 type CollectionName = "leads" | "integrations" | "calls" | "messages" | "invoices";
@@ -12,6 +13,7 @@ const snapshots = new Map<CollectionName, Snapshot>();
 const saves = new Map<CollectionName, Promise<void>>();
 const failures = new Set<CollectionName>();
 let staffName = "";
+let staffTeams: StaffTeam[] = [];
 let staffNames: string[] = [];
 let salesStaffNames: string[] = [];
 let staffRole: StaffRole = "sales";
@@ -30,7 +32,7 @@ function notify() {
 export async function connectCrm() {
   const names = ["leads", "integrations", "calls", "messages", "invoices"] as const;
   const responses = await Promise.all(names.map((name) =>
-    fetch(`/api/crm/${name}`, { cache: "no-store" }),
+    fetch(`/api/crm/${name}`, { cache: "no-store", signal: AbortSignal.timeout(25000) }),
   ));
   if (responses.some((response) => response.status === 401)) return false;
   if (responses.some((response) => !response.ok)) throw new Error("Could not load CRM data.");
@@ -42,6 +44,7 @@ export async function connectCrm() {
   for (const [index, name] of names.entries()) snapshots.set(name, data[index]);
   staffName = data[0].user;
   staffNames = data[0].staff;
+  staffTeams = data[0].staffTeams ?? [];
   salesStaffNames = data[0].salesStaff ?? [];
   staffRole = data[0].role === "manager" ? "manager" : "sales";
   connected = true;
@@ -56,6 +59,16 @@ export async function flushCrmSaves() {
 
 export function canImportBrowserLeads() {
   return snapshots.get("leads")?.revision === 0;
+}
+
+export function getStaffTeams() {
+  return staffTeams;
+}
+
+export function updateStaffTeam(name: string, team: TeamName | null) {
+  staffTeams = staffTeams.filter((entry) => entry.name !== name);
+  if (team !== null) staffTeams.push({ name, team });
+  notify();
 }
 
 export function getStaffNames() {

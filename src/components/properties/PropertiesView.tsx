@@ -11,6 +11,8 @@ import {
   Columns3,
   Eye,
   Filter,
+  LayoutGrid,
+  Table2,
   Pencil,
   Plus,
   RotateCcw,
@@ -19,6 +21,9 @@ import {
 } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import {
+  describeLocation,
+  describeType,
+  formatArea,
   FURNISHINGS,
   PAGE_SIZES,
   PROPERTY_CATEGORIES,
@@ -31,7 +36,8 @@ import {
 import { deleteProperty, fetchProperties, updateProperty } from "./api";
 import { PropertyDrawer } from "./PropertyDrawer";
 import { PropertyFormModal } from "./PropertyFormModal";
-import { StatusBadge } from "./PropertyVisuals";
+import { formatINRShort } from "@/lib/format";
+import { CategoryIcon, StatusBadge } from "./PropertyVisuals";
 import { DEFAULT_COLUMN_IDS, PROPERTY_COLUMNS } from "./columns";
 
 const COLUMNS_KEY = "propdesk.propertyColumns";
@@ -79,6 +85,8 @@ export function PropertiesView() {
   const params = useSearchParams();
   const { isManager } = useLeadsStore();
   const [view, setView] = useState<PropertyView>("all");
+  const [layout, setLayout] = useState<"table" | "cards">("table");
+  const [sort, setSort] = useState<"recent" | "priceAsc" | "priceDesc">("recent");
   const [category, setCategory] = useState<PropertyCategory | "all">("all");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -128,12 +136,12 @@ export function PropertiesView() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const requestKey = JSON.stringify([view, category, query, page, pageSize, filters, reloadKey]);
+  const requestKey = JSON.stringify([view, category, query, page, pageSize, sort, filters, reloadKey]);
   const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchProperties({ view, category, q: query, page, pageSize, ...filters }, controller.signal)
+    fetchProperties({ view, category, q: query, page, pageSize, sort, ...filters }, controller.signal)
       .then((result) => {
         setData(result);
         setError("");
@@ -146,7 +154,7 @@ export function PropertiesView() {
         if (!controller.signal.aborted) setLoadedKey(requestKey);
       });
     return () => controller.abort();
-  }, [view, category, query, page, pageSize, filters, reloadKey, requestKey]);
+  }, [view, category, query, page, pageSize, sort, filters, reloadKey, requestKey]);
 
   const onPage = selectedId ? data?.items.find((p) => p.id === selectedId) : undefined;
   const selected = selectedId ? (onPage ?? (detail?.id === selectedId ? detail : null)) : null;
@@ -234,6 +242,32 @@ export function PropertiesView() {
   const actionButton =
     "grid size-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900";
 
+  function propertyActions(p: PropertyRecord) {
+    return (
+      <div className="flex justify-end gap-0.5">
+        <button type="button" onClick={() => openDrawer(p)} aria-label="View property" title="View" className={actionButton}>
+          <Eye className="size-4" aria-hidden />
+        </button>
+        {view === "deleted" ? (
+          <button type="button" onClick={() => restore(p)} aria-label="Restore property" title="Restore" className={actionButton}>
+            <RotateCcw className="size-4" aria-hidden />
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={() => setForm({ mode: "edit", property: p })} aria-label="Edit property" title="Edit" className={actionButton}>
+              <Pencil className="size-4" aria-hidden />
+            </button>
+            {isManager && (
+              <button type="button" onClick={() => remove(p)} aria-label="Delete property" title="Delete" className={`${actionButton} hover:bg-red-50 hover:text-red-600`}>
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-3 px-4 pb-4 pt-1 lg:px-6 lg:pb-6">
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -284,6 +318,25 @@ export function PropertiesView() {
               </select>
             </label>
           </div>
+          <select aria-label="Sort properties" value={sort}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSort(next === "priceAsc" || next === "priceDesc" ? next : "recent");
+              setPage(1);
+            }}
+            className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-700">
+            <option value="recent">Recently added</option>
+            <option value="priceAsc">Price: low to high</option>
+            <option value="priceDesc">Price: high to low</option>
+          </select>
+          <div role="group" aria-label="Property layout" className="flex rounded-lg border border-slate-200 p-0.5">
+            {([["table", "Table", Table2], ["cards", "Cards", LayoutGrid]] as const).map(([mode, label, Icon]) => (
+              <button key={mode} type="button" aria-pressed={layout === mode} onClick={() => setLayout(mode)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium ${layout === mode ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50"}`}>
+                <Icon className="size-4" aria-hidden />{label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             aria-expanded={filtersOpen}
@@ -321,7 +374,7 @@ export function PropertiesView() {
               </>
             )}
           </div>
-          {isManager && <ExportButton url="/api/properties" params={{ view, category, q: query, ...filters }} />}
+          {isManager && <ExportButton url="/api/properties" params={{ view, category, q: query, sort, ...filters }} />}
           <button
             type="button"
             onClick={() => setForm({ mode: "add" })}
@@ -385,86 +438,98 @@ export function PropertiesView() {
           </p>
         )}
 
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-[13px]">
-            <thead className="bg-slate-50 text-[11.5px] font-medium uppercase tracking-wide text-slate-500">
-              <tr>
-                <th scope="col" className="w-24 px-4 py-3">Status</th>
-                {columns.map((c) => (
-                  <th key={c.id} scope="col" className="whitespace-nowrap px-4 py-3">{c.label}</th>
-                ))}
-                <th scope="col" className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y divide-slate-100 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
-              {!data && loading && Array.from({ length: 6 }, (_, i) => (
-                <tr key={i}>
-                  <td colSpan={columns.length + 2} className="px-4 py-3"><div className="h-8 animate-pulse rounded bg-slate-100" /></td>
-                </tr>
-              ))}
-              {data && items.length === 0 && (
+        {layout === "cards" ? (
+          <div aria-busy={loading} className={`grid gap-3 bg-slate-50/70 p-4 sm:grid-cols-2 xl:grid-cols-3 ${loading && data ? "opacity-50" : ""}`}>
+            {!data && loading && <p role="status" className="p-3 text-sm text-slate-500">Loading properties…</p>}
+            {data && items.length === 0 && <p className="p-3 text-sm text-slate-500">No properties found.</p>}
+            {items.map((property) => (
+              <article key={property.id} className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex items-start gap-2.5">
+                  <CategoryIcon category={property.category} className="size-9" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words text-sm font-semibold text-slate-950">{property.title || describeType(property)}</h3>
+                    <p className="mt-0.5 text-[11.5px] text-slate-500">{property.propertyCode} · {describeType(property)}</p>
+                  </div>
+                  {view === "deleted" ? <span className="text-xs text-slate-500">Deleted</span> : <StatusBadge status={property.status} />}
+                </div>
+                <p className="text-[13px] text-slate-700">{describeLocation(property) || "Location unavailable"}</p>
+                <p className="text-base font-semibold text-slate-950">
+                  {property.price ? formatINRShort(property.price) : property.expectedRent ? `${formatINRShort(property.expectedRent)}/mo` : "Price on request"}
+                </p>
+                <dl className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2.5 text-[11.5px]">
+                  <div><dt className="text-slate-500">Unit</dt><dd className="break-words font-medium text-slate-800">{property.unitNumber || "—"}</dd></div>
+                  <div><dt className="text-slate-500">Carpet area</dt><dd className="font-medium text-slate-800">{formatArea(property.carpetAreaSqft, property.plotAreaUnit)}</dd></div>
+                  <div><dt className="text-slate-500">Floor</dt><dd className="break-words font-medium text-slate-800">{property.floorNumber || "—"}</dd></div>
+                </dl>
+                {property.project && <p className="text-[12px] text-slate-600">{property.project}</p>}
+                {property.description && <p className="line-clamp-3 text-[12px] text-slate-600">{property.description}</p>}
+                <div className="mt-auto border-t border-slate-100 pt-2">{propertyActions(property)}</div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left text-[13px]">
+              <thead className="bg-slate-50 text-[11.5px] font-medium uppercase tracking-wide text-slate-500">
                 <tr>
-                  <td colSpan={columns.length + 2} className="px-4 py-16 text-center">
-                    <p className="text-[14px] font-medium text-slate-900">No properties found</p>
-                    <p className="mt-1 text-[13px] text-slate-500">
-                      {query || category !== "all" || view !== "all" || Object.values(filters).some(Boolean) ? "Try another search or filter." : "Add your first property to get started."}
-                    </p>
-                  </td>
-                </tr>
-              )}
-              {items.map((p) => (
-                <tr key={p.id} className="transition-colors hover:bg-slate-50/70">
-                  <td className="px-4 py-3">
-                    {view === "deleted" ? (
-                      <span className="text-[12px] text-slate-400">Deleted</span>
-                    ) : p.status === "Sold" || p.status === "Rented" ? (
-                      <StatusBadge status={p.status} />
-                    ) : (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={p.status === "Active"}
-                        aria-label={`${p.status === "Active" ? "Deactivate" : "Activate"} property`}
-                        onClick={() => toggleActive(p)}
-                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                          p.status === "Active" ? "bg-emerald-500" : "bg-slate-300"
-                        }`}
-                      >
-                        <span className={`size-4 rounded-full bg-white shadow transition-transform ${p.status === "Active" ? "translate-x-4.5" : "translate-x-0.5"}`} />
-                      </button>
-                    )}
-                  </td>
+                  <th scope="col" className="w-24 px-4 py-3">Status</th>
                   {columns.map((c) => (
-                    <td key={c.id} className="px-4 py-3 text-slate-600">{c.render(p)}</td>
+                    <th key={c.id} scope="col" className="whitespace-nowrap px-4 py-3">{c.label}</th>
                   ))}
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-0.5">
-                      <button type="button" onClick={() => openDrawer(p)} aria-label="View property" title="View" className={actionButton}>
-                        <Eye className="size-4" aria-hidden />
-                      </button>
-                      {view === "deleted" ? (
-                        <button type="button" onClick={() => restore(p)} aria-label="Restore property" title="Restore" className={actionButton}>
-                          <RotateCcw className="size-4" aria-hidden />
-                        </button>
-                      ) : (
-                        <>
-                          <button type="button" onClick={() => setForm({ mode: "edit", property: p })} aria-label="Edit property" title="Edit" className={actionButton}>
-                            <Pencil className="size-4" aria-hidden />
-                          </button>
-                          {isManager && (
-                            <button type="button" onClick={() => remove(p)} aria-label="Delete property" title="Delete" className={`${actionButton} hover:bg-red-50 hover:text-red-600`}>
-                              <Trash2 className="size-4" aria-hidden />
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </td>
+                  <th scope="col" className="px-4 py-3 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className={`divide-y divide-slate-100 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
+                {!data && loading && Array.from({ length: 6 }, (_, i) => (
+                  <tr key={i}>
+                    <td colSpan={columns.length + 2} className="px-4 py-3"><div className="h-8 animate-pulse rounded bg-slate-100" /></td>
+                  </tr>
+                ))}
+                {data && items.length === 0 && (
+                  <tr>
+                    <td colSpan={columns.length + 2} className="px-4 py-16 text-center">
+                      <p className="text-[14px] font-medium text-slate-900">No properties found</p>
+                      <p className="mt-1 text-[13px] text-slate-500">
+                        {query || category !== "all" || view !== "all" || Object.values(filters).some(Boolean) ? "Try another search or filter." : "Add your first property to get started."}
+                      </p>
+                    </td>
+                  </tr>
+                )}
+                {items.map((p) => (
+                  <tr key={p.id} className="transition-colors hover:bg-slate-50/70">
+                    <td className="px-4 py-3">
+                      {view === "deleted" ? (
+                        <span className="text-[12px] text-slate-400">Deleted</span>
+                      ) : p.status === "Sold" || p.status === "Rented" ? (
+                        <StatusBadge status={p.status} />
+                      ) : (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={p.status === "Active"}
+                          aria-label={`${p.status === "Active" ? "Deactivate" : "Activate"} property`}
+                          onClick={() => toggleActive(p)}
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                            p.status === "Active" ? "bg-emerald-500" : "bg-slate-300"
+                          }`}
+                        >
+                          <span className={`size-4 rounded-full bg-white shadow transition-transform ${p.status === "Active" ? "translate-x-4.5" : "translate-x-0.5"}`} />
+                        </button>
+                      )}
+                    </td>
+                    {columns.map((c) => (
+                      <td key={c.id} className="px-4 py-3 text-slate-600">{c.render(p)}</td>
+                    ))}
+                    <td className="px-4 py-3">
+                      {propertyActions(p)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-[12.5px] text-slate-500">
           <p aria-live="polite">

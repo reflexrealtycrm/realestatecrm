@@ -1,3 +1,4 @@
+import { isTeamName } from "@/lib/team";
 import type { Pool } from "pg";
 import { getServerServices, normalizeRole } from "@/server/auth.mjs";
 
@@ -37,8 +38,8 @@ export async function GET(request: Request, context: RouteContext<"/api/crm/[col
   const row = result.rows[0] as { records: LeadRecord[]; revision: number };
   const isLeads = access.collection === "leads";
   const staff = isLeads
-    ? await access.pool.query<{ name: string; role: string | null }>(
-      "SELECT DISTINCT name, role FROM propdesk_user ORDER BY name",
+    ? await access.pool.query<{ name: string; role: string | null; team: string | null }>(
+      "SELECT DISTINCT name, role, to_jsonb(u)->>'team' AS team FROM propdesk_user u ORDER BY name",
     )
     : null;
   return Response.json({
@@ -49,6 +50,9 @@ export async function GET(request: Request, context: RouteContext<"/api/crm/[col
     user: access.user.name,
     role: access.role,
     ...(staff && {
+      staffTeams: staff.rows.flatMap(({ name, team }) =>
+        isTeamName(team) && (access.role === "manager" || name === access.user.name) ? [{ name, team }] : [],
+      ),
       staff: staff.rows.map(({ name }) => name),
       salesStaff: staff.rows.filter(({ role }) => normalizeRole(role) === "sales").map(({ name }) => name),
     }),

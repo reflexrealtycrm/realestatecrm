@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Building2, ArrowRight } from "lucide-react";
 import { useLeadsStore } from "@/components/LeadsProvider";
 import { Topbar } from "@/components/Topbar";
-import { PROJECTS } from "@/lib/data";
+import { FEATURED_PROJECTS, matchesProject } from "@/lib/projects";
 import { formatINRShort } from "@/lib/format";
 
 export default function ProjectsPage() {
   const { leads } = useLeadsStore();
 
-  const stats = PROJECTS.map((project) => {
-    const items = leads.filter((l) => l.projectsInterestedIn === project);
+  const stats = FEATURED_PROJECTS.map((project) => {
+    const items = leads.filter((l) => matchesProject(l.projectsInterestedIn, project));
     return {
       project,
       total: items.length,
@@ -38,7 +38,7 @@ export default function ProjectsPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {stats.map((s) => (
             <article
               key={s.project}
@@ -91,7 +91,7 @@ export default function ProjectsPage() {
                   </strong>
                 </span>
                 <Link
-                  href={`/leads?q=${encodeURIComponent(s.project.split(",")[0])}`}
+                  href={`/leads?project=${encodeURIComponent(s.project)}`}
                   className="inline-flex items-center gap-1 font-medium text-[#6d28d9] hover:underline"
                 >
                   View Leads <ArrowRight className="size-3.5" />

@@ -1,3 +1,11 @@
+export const TEAM_NAMES = ["Nine Reflex", "Icon by Merx", "SoBo Luxury"] as const;
+export type TeamName = (typeof TEAM_NAMES)[number];
+export type StaffTeam = { name: string; team: TeamName };
+
+export function isTeamName(value: unknown): value is TeamName {
+  return TEAM_NAMES.some((team) => team === value);
+}
+
 export const STAFF_ROLE_OPTIONS = ["sales", "manager", "subadmin", "admin"] as const;
 export type StaffRoleName = (typeof STAFF_ROLE_OPTIONS)[number];
 
@@ -8,7 +16,7 @@ export const ROLE_LABELS: Record<StaffRoleName, string> = {
   admin: "Admin",
 };
 
-export type TeamMember = { id: string; name: string; email: string; role: StaffRoleName; createdAt: string };
+export type TeamMember = { id: string; name: string; email: string; role: StaffRoleName; team: TeamName | null; createdAt: string };
 
 export type TeamResponse = {
   me: { name: string; email: string; role: StaffRoleName };

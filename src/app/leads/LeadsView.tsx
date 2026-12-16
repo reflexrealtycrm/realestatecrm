@@ -1,8 +1,11 @@
 "use client";
 
+import { FEATURED_PROJECTS, matchesProject } from "@/lib/projects";
+import { TEAM_NAMES, type TeamName } from "@/lib/team";
+import { getStaffTeams, subscribeCrm } from "@/components/crm-storage";
 import { AssigneePicker } from "@/components/AssigneePicker";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { csvFileName, toCsv } from "@/lib/csv";
 import {
@@ -45,10 +48,15 @@ type SavedView =
   | "Overdue Follow-ups"
   | "Site Visits"
   | "High Budget (1CR+)";
-type SortField = "manual" | "updatedAt" | "createdAt" | "name";
+type SortField = "manual" | "updatedAt" | "createdAt" | "name" | "budgetAsc" | "budgetDesc";
 
 export function LeadsView() {
   const params = useSearchParams();
+  const linkedProject = FEATURED_PROJECTS.find((project) => project === params.get("project"));
+  const [clearedProject, setClearedProject] = useState<string>();
+  const projectFilter = linkedProject === clearedProject ? undefined : linkedProject;
+  const [teamFilter, setTeamFilter] = useState<TeamName | "">("");
+  const staffTeams = useSyncExternalStore(subscribeCrm, getStaffTeams, getStaffTeams);
   const initialQuery = params.get("q") ?? "";
   const initialLeadId = params.get("leadId");
   const initialFilter = params.get("filter");
@@ -72,7 +80,7 @@ export function LeadsView() {
 
   const [viewMode, setViewMode] = useState<ViewMode>("kanban");
   const [savedView, setSavedView] = useState<SavedView>(
-    initialQuery || initialFilter || initialStageParam
+    initialQuery || initialFilter || initialStageParam || linkedProject
       ? "All Leads"
       : "Today's Work Leads",
   );
@@ -111,7 +119,12 @@ export function LeadsView() {
 
   const filteredLeads = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const teamOwners = teamFilter ? new Set(
+      staffTeams.filter(({ team }) => team === teamFilter).map(({ name }) => name.trim().toLowerCase()),
+    ) : null;
     const list = leads.filter((lead) => {
+      if (projectFilter && !matchesProject(lead.projectsInterestedIn, projectFilter)) return false;
+      if (teamOwners && !teamOwners.has(lead.owner.trim().toLowerCase())) return false;
       if (statusFilter !== "All" && lead.recordStatus !== statusFilter) {
         return false;
       }
@@ -178,6 +191,12 @@ export function LeadsView() {
 
     if (sortBy !== "manual") {
       list.sort((a, b) => {
+        if (sortBy === "budgetAsc" || sortBy === "budgetDesc") {
+          const aBudget = Number.isFinite(a.budgetAmount) && a.budgetAmount > 0 ? a.budgetAmount : null;
+          const bBudget = Number.isFinite(b.budgetAmount) && b.budgetAmount > 0 ? b.budgetAmount : null;
+          if (aBudget === null || bBudget === null) return Number(aBudget === null) - Number(bBudget === null);
+          return sortBy === "budgetAsc" ? aBudget - bBudget : bBudget - aBudget;
+        }
         let cmp = 0;
         if (sortBy === "name") cmp = a.name.localeCompare(b.name);
         else if (sortBy === "createdAt")
@@ -190,6 +209,9 @@ export function LeadsView() {
     return list;
   }, [
     leads,
+    projectFilter,
+    teamFilter,
+    staffTeams,
     statusFilter,
     ownerFilter,
     sourceFilter,
@@ -246,6 +268,13 @@ export function LeadsView() {
               </select>
               <ChevronDown className="pointer-events-none absolute right-0 size-4 text-zinc-500" />
             </div>
+            {projectFilter && (
+              <button type="button" onClick={() => setClearedProject(projectFilter)}
+                aria-label={`Clear project filter for ${projectFilter}`}
+                className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">
+                {projectFilter}<X className="size-3" aria-hidden />
+              </button>
+            )}
             <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
               {filteredLeads.length}
             </span>
@@ -259,6 +288,8 @@ export function LeadsView() {
             onClick={() => {
               setQuery("");
               setOwnerFilter("");
+              setTeamFilter("");
+              setClearedProject(linkedProject);
               setSourceFilter("All");
               setBudgetFilter("All");
               setStageFilter("All");
@@ -430,6 +461,13 @@ export function LeadsView() {
             <AssigneePicker value={ownerFilter} options={owners} onChange={setOwnerFilter} />
           )}
 
+          <select aria-label="Filter leads by team" value={teamFilter}
+            onChange={(e) => setTeamFilter(TEAM_NAMES.find((team) => team === e.target.value) ?? "")}
+            className="rounded-md border border-[#e5e7eb] bg-white px-2 py-1 text-[11.5px] text-zinc-700">
+            <option value="">All teams</option>
+            {TEAM_NAMES.map((team) => <option key={team} value={team}>{team}</option>)}
+          </select>
+
           {/* Sort Control (Updated At ↓) */}
           <div className="inline-flex items-center overflow-hidden rounded-md border border-[#e5e7eb] bg-white text-[11.5px] text-zinc-700">
             <select
@@ -442,12 +480,15 @@ export function LeadsView() {
               <option value="updatedAt">Updated At</option>
               <option value="createdAt">Created At</option>
               <option value="name">Lead Name</option>
+              <option value="budgetAsc">Budget: low to high</option>
+              <option value="budgetDesc">Budget: high to low</option>
             </select>
             <button
               type="button"
               onClick={() => setSortDesc((v) => !v)}
               title="Toggle sort direction"
-              className="border-l border-[#e5e7eb] px-2 py-1 hover:bg-zinc-50"
+              disabled={sortBy === "manual" || sortBy === "budgetAsc" || sortBy === "budgetDesc"}
+              className="border-l border-[#e5e7eb] px-2 py-1 hover:bg-zinc-50 disabled:opacity-40"
             >
               <ArrowDownUp className="size-3 text-zinc-500" />
             </button>
@@ -569,6 +610,8 @@ export function LeadsView() {
               setBudgetFilter("All");
               setStageFilter("All");
               setOwnerFilter("");
+              setTeamFilter("");
+              setClearedProject(linkedProject);
               setStatusFilter("All");
               setTodaysFollowUpOnly(false);
               setOverdueOnly(false);
