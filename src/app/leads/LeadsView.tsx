@@ -123,7 +123,7 @@ export function LeadsView() {
       staffTeams.filter(({ team }) => team === teamFilter).map(({ name }) => name.trim().toLowerCase()),
     ) : null;
     const list = leads.filter((lead) => {
-      if (projectFilter && !matchesProject(lead.projectsInterestedIn, projectFilter)) return false;
+      if (projectFilter && !matchesProject(lead, projectFilter)) return false;
       if (teamOwners && !teamOwners.has(lead.owner.trim().toLowerCase())) return false;
       if (statusFilter !== "All" && lead.recordStatus !== statusFilter) {
         return false;
@@ -706,6 +706,7 @@ export function LeadsView() {
       {/* Add Leads Modal */}
       {showAddModal && (
         <AddLeadModal
+          initialProject={projectFilter}
           onClose={() => setShowAddModal(false)}
           onCreate={(input) => {
             const created = addLead(input);

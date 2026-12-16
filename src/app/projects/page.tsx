@@ -11,7 +11,7 @@ export default function ProjectsPage() {
   const { leads } = useLeadsStore();
 
   const stats = FEATURED_PROJECTS.map((project) => {
-    const items = leads.filter((l) => matchesProject(l.projectsInterestedIn, project));
+    const items = leads.filter((l) => matchesProject(l, project));
     return {
       project,
       total: items.length,

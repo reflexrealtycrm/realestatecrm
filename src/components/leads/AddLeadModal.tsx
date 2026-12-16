@@ -17,11 +17,12 @@ import {
 import { useLeadsStore, type NewLeadInput } from "../LeadsProvider";
 
 type Props = {
+  initialProject?: string;
   onCreate: (input: NewLeadInput) => void;
   onClose: () => void;
 };
 
-export function AddLeadModal({ onCreate, onClose }: Props) {
+export function AddLeadModal({ initialProject = PROJECTS[0], onCreate, onClose }: Props) {
   const { currentUser, isManager, owners } = useLeadsStore();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -30,7 +31,7 @@ export function AddLeadModal({ onCreate, onClose }: Props) {
   const [source, setSource] = useState<LeadSource>("Google Ads");
   const [stage, setStage] = useState<LeadStage>("New Lead");
   const [owner, setOwner] = useState(isManager ? AUTO_ASSIGN : currentUser);
-  const [projectsInterestedIn, setProjectsInterestedIn] = useState<string>(PROJECTS[0]);
+  const [projectsInterestedIn, setProjectsInterestedIn] = useState<string>(initialProject);
   const [budgetRange, setBudgetRange] = useState<BudgetRange>("50L-1CR");
   const [buyingTimeline, setBuyingTimeline] = useState<BuyingTimeline>("Within this month");
   const [requirementType, setRequirementType] = useState("3BHK");

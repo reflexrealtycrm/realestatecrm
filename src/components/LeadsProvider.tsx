@@ -25,6 +25,7 @@ import {
   type SiteVisit,
   type SiteVisitStatus,
 } from "@/lib/data";
+import { importedProject } from "@/lib/projects";
 
 import {
   getCrmRecords,
@@ -506,6 +507,9 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         return {
           ...lead,
           owner,
+          projectsInterestedIn: lead.projectsInterestedIn?.trim()
+            ? lead.projectsInterestedIn
+            : importedProject(lead) ?? lead.projectsInterestedIn,
           updatedAt: ts,
           activities: [
             {
@@ -706,6 +710,14 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         prev.map((lead) => {
           if (lead.id !== leadId) return lead;
           const nextLead = { ...lead, ...updates, updatedAt: ts };
+          if (
+            updates.owner !== undefined &&
+            updates.owner !== lead.owner &&
+            updates.projectsInterestedIn === undefined &&
+            !lead.projectsInterestedIn?.trim()
+          ) {
+            nextLead.projectsInterestedIn = importedProject(lead) ?? lead.projectsInterestedIn;
+          }
 
           if (updates.nextFollowUp !== undefined || updates.recordStatus !== undefined) {
             const meta = computeFollowUpMeta(
