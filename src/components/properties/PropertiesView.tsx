@@ -600,6 +600,7 @@ export function PropertiesView() {
 
       {form && (
         <PropertyFormModal
+          staff={data?.staff}
           initial={form.mode === "edit" ? form.property : undefined}
           onCancel={() => setForm(null)}
           onSaved={(saved) => {

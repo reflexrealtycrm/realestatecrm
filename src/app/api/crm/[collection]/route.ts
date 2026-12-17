@@ -17,6 +17,9 @@ async function authorize(request: Request, context: RouteContext<"/api/crm/[coll
   if (!session) return Response.json({ error: "Sign in required" }, { status: 401 });
   const rawRole = (session.user as { role?: unknown }).role;
   const role = normalizeRole(rawRole);
+  if (collection === "properties" && role !== "manager") {
+    return Response.json({ error: "Use the assigned property inventory." }, { status: 403 });
+  }
   return {
     collection, pool: pool as Pool, user: session.user, role,
     rawRole: typeof rawRole === "string" ? rawRole : null,

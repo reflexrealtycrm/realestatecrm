@@ -1,7 +1,7 @@
 import { getMigrations } from "better-auth/db/migration";
 import { TEAM_SCHEMA_SQL } from "../src/server/team-schema.mjs";
 import { getServerServices } from "../src/server/auth.mjs";
-import { PROPERTIES_SCHEMA_SQL } from "../src/server/properties-schema.mjs";
+import { PROPERTIES_SCHEMA_SQL, PROPERTY_ASSIGNMENT_SCHEMA_SQL } from "../src/server/properties-schema.mjs";
 import { CONTACTS_SCHEMA_SQL } from "../src/server/contacts-schema.mjs";
 import { REQUIREMENTS_SCHEMA_SQL } from "../src/server/requirements-schema.mjs";
 import { HELP_SCHEMA_SQL } from "../src/server/help-schema.mjs";
@@ -39,6 +39,7 @@ try {
       ON CONFLICT (name) DO NOTHING;
     `);
     await client.query(PROPERTIES_SCHEMA_SQL);
+    await client.query(PROPERTY_ASSIGNMENT_SCHEMA_SQL);
     await client.query(CONTACTS_SCHEMA_SQL);
     await client.query(REQUIREMENTS_SCHEMA_SQL);
     await client.query(HELP_SCHEMA_SQL);

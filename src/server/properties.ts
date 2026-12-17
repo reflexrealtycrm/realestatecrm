@@ -94,10 +94,30 @@ export const FIELD_COLUMNS: Record<keyof PropertyInput, string> = {
 };
 
 const FIELDS = Object.keys(FIELD_COLUMNS) as (keyof PropertyInput)[];
-export const INPUT_COLUMNS = FIELDS.map((f) => FIELD_COLUMNS[f]);
 
-export function inputValues(p: PropertyInput) {
-  return FIELDS.map((f) => p[f]);
+export function propertyWriteFields(property: PropertyInput, includeAssignee: boolean) {
+  const fields = includeAssignee ? FIELDS : FIELDS.filter((field) => field !== "assignedTo");
+  return { columns: fields.map((field) => FIELD_COLUMNS[field]), values: fields.map((field) => property[field]) };
+}
+
+export async function resolvePropertyAssignee(access: Access, id: unknown, legacyName = "") {
+  if (!access.isManager) return { id: access.userId, name: access.userName };
+  if (id === "" || (id === undefined && !legacyName)) return { id: null, name: "" };
+  if (id !== undefined && (typeof id !== "string" || id.length > 100)) {
+    return jsonError("Choose a valid staff member.", 400);
+  }
+  const result = await access.pool.query<{ id: string; name: string }>(
+    id === undefined
+      ? "SELECT id, name FROM propdesk_user WHERE lower(trim(name)) = lower(trim($1)) LIMIT 2"
+      : "SELECT id, name FROM propdesk_user WHERE id = $1",
+    [id ?? legacyName],
+  );
+  return result.rows.length === 1 ? result.rows[0] : jsonError("Choose a staff member with a CRM account.", 400);
+}
+
+export function propertyScope(access: Access, params: unknown[]) {
+  if (access.isManager) return "TRUE";
+  return `deleted_at IS NULL AND assigned_user_id = $${params.push(access.userId)}`;
 }
 
 // pg returns bigint/numeric as strings; convert those columns back to numbers.
@@ -113,6 +133,7 @@ export function toRecord(row: Record<string, unknown>): PropertyRecord {
   return {
     ...fields,
     id: row.id as string,
+    assignedUserId: (row.assigned_user_id as string | null) ?? null,
     propertyCode: row.property_code as string,
     interestedLeadIds: row.interested_lead_ids as string[],
     createdAt: iso(row.created_at) ?? "",
@@ -178,13 +199,16 @@ const SEARCH_COLUMNS = [
  * One page of properties plus tab/pill counts and filter options. Search is a
  * case-insensitive substring match over the main text and contact fields.
  */
-export async function listProperties(pool: Pool, query: ListQuery): Promise<PropertyListResponse> {
+export async function listProperties(access: Access, query: ListQuery): Promise<PropertyListResponse> {
+  const { pool } = access;
   const params: unknown[] = [];
+  const scope = propertyScope(access, params);
+  const scopeParams = [...params];
   const add = (value: unknown) => {
     params.push(value);
     return `$${params.length}`;
   };
-  const filters: string[] = [];
+  const filters = [scope];
   if (query.q) {
     const p = add(`%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
     filters.push(`(${SEARCH_COLUMNS.map((c) => `${c} ILIKE ${p}`).join(" OR ")})`);
@@ -195,7 +219,7 @@ export async function listProperties(pool: Pool, query: ListQuery): Promise<Prop
   if (query.city) filters.push(`city = ${add(query.city)}`);
   if (query.assignedTo) filters.push(`assigned_to = ${add(query.assignedTo)}`);
   if (query.furnishing) filters.push(`furnishing = ${add(query.furnishing)}`);
-  const base = filters.length ? filters.join(" AND ") : "TRUE";
+  const base = filters.join(" AND ");
 
   const categorySql = query.category === "all" ? "TRUE" : `category = ${add(query.category)}`;
   const viewSql = VIEW_SQL[query.view];
@@ -224,10 +248,11 @@ export async function listProperties(pool: Pool, query: ListQuery): Promise<Prop
       pageParams,
     ),
     pool.query<{ kind: string; value: string }>(
-      `SELECT 'city' AS kind, city AS value FROM propdesk.properties WHERE deleted_at IS NULL AND city <> '' GROUP BY city
+      `SELECT 'city' AS kind, city AS value FROM propdesk.properties WHERE ${scope} AND deleted_at IS NULL AND city <> '' GROUP BY city
        UNION ALL
-       SELECT 'assignee', assigned_to FROM propdesk.properties WHERE deleted_at IS NULL AND assigned_to <> '' GROUP BY assigned_to
+       SELECT 'assignee', assigned_to FROM propdesk.properties WHERE ${scope} AND deleted_at IS NULL AND assigned_to <> '' GROUP BY assigned_to
        ORDER BY 2 LIMIT 1000`,
+      scopeParams,
     ),
   ]);
   const c = counts.rows[0];

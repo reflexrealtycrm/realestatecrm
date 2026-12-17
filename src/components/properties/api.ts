@@ -1,4 +1,4 @@
-import type { PropertyInput, PropertyListResponse, PropertyRecord } from "@/lib/properties";
+import type { PropertySaveInput, PropertyListResponse, PropertyRecord } from "@/lib/properties";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -18,7 +18,7 @@ export function fetchProperties(params: Record<string, string | number>, signal?
   return request<PropertyListResponse>(`/api/properties?${qs}`, { signal });
 }
 
-export function createProperty(property: PropertyInput) {
+export function createProperty(property: PropertySaveInput) {
   return request<PropertyRecord>("/api/properties", { method: "POST", body: JSON.stringify(property) });
 }
 

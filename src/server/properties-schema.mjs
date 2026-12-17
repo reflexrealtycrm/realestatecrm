@@ -78,3 +78,29 @@ export const PROPERTIES_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS properties_import_batch_idx
     ON propdesk.properties (import_batch) WHERE import_batch IS NOT NULL;
 `;
+
+// Bind legacy assignments only when the name identifies one existing account.
+export const PROPERTY_ASSIGNMENT_SCHEMA_SQL = `
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'propdesk' AND table_name = 'properties' AND column_name = 'assigned_user_id'
+    ) THEN
+      ALTER TABLE propdesk.properties ADD COLUMN assigned_user_id text
+        REFERENCES public.propdesk_user(id) ON DELETE SET NULL;
+      WITH staff AS (
+        SELECT lower(trim(name)) AS name, min(id) AS id
+        FROM public.propdesk_user
+        WHERE trim(name) <> ''
+        GROUP BY 1 HAVING count(*) = 1
+      )
+      UPDATE propdesk.properties p
+      SET assigned_user_id = staff.id
+      FROM staff
+      WHERE lower(trim(p.assigned_to)) = staff.name;
+    END IF;
+  END $$;
+  CREATE INDEX IF NOT EXISTS properties_assigned_user_idx
+    ON propdesk.properties (assigned_user_id) WHERE deleted_at IS NULL;
+`;

@@ -196,7 +196,7 @@ function AddMemberForm({ roles, onCreated }: { roles: StaffRoleName[]; onCreated
           <select id="new-role" value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)} className={input}>
             {roles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select>
-          <p className="mt-1 text-[11.5px] text-slate-500">Sales see only their own leads. Managers, sub-admins and admins see all leads.</p>
+          <p className="mt-1 text-[11.5px] text-slate-500">Sales can see their own leads and assigned properties. Managers, sub-admins and admins can oversee all leads and properties.</p>
         </div>
         <div>
           <label htmlFor="new-team" className={label}>Team</label>

@@ -97,6 +97,7 @@ export type PropertyInput = {
 
 export type PropertyRecord = PropertyInput & {
   id: string;
+  assignedUserId: string | null;
   propertyCode: string;
   interestedLeadIds: string[];
   createdAt: string;
@@ -105,6 +106,9 @@ export type PropertyRecord = PropertyInput & {
   updatedBy: string;
   deletedAt: string | null;
 };
+
+export type PropertyAssignee = { id: string; name: string; email: string };
+export type PropertySaveInput = PropertyInput & { assignedUserId?: string };
 
 export type PropertyListResponse = {
   items: PropertyRecord[];
@@ -117,6 +121,7 @@ export type PropertyListResponse = {
   };
   /** Distinct values for filter dropdowns. */
   options: { cities: string[]; assignees: string[] };
+  staff?: PropertyAssignee[];
 };
 
 export const EMPTY_PROPERTY: PropertyInput = {

@@ -63,6 +63,9 @@ export async function POST(request: Request) {
     return Response.json(user, { status: 201, headers: noStore });
   } catch (error) {
     if (error instanceof Error && error.message === "EMAIL_TAKEN") return jsonError("That email already has an account.", 409);
+    if ((error as { code?: string })?.code === "42703") {
+      return jsonError("Team setup is incomplete. Apply the CRM database migration and try again.", 503);
+    }
     console.error("Creating staff account failed:", error instanceof Error ? error.name : "unknown error");
     return jsonError("Could not create the account. Please try again.", 500);
   }
@@ -86,7 +89,11 @@ export async function PATCH(request: Request) {
   const updated = await access.pool.query(
     "UPDATE propdesk_user SET team = $1 WHERE id = $2 AND coalesce(role, 'sales') = ANY($3::text[]) RETURNING name, team",
     [team, id, allowed],
-  );
+  ).catch((error: unknown) => {
+    if ((error as { code?: string })?.code === "42703") return null;
+    throw error;
+  });
+  if (!updated) return jsonError("Team setup is incomplete. Apply the CRM database migration and try again.", 503);
   if (!updated.rowCount) return jsonError("You can't assign a team to that member.", 403);
   return Response.json(updated.rows[0], { headers: noStore });
 }

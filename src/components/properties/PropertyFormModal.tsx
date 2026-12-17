@@ -19,6 +19,7 @@ import {
   type PropertyStatus,
   SUB_TYPES,
   validatePropertyInput,
+  type PropertyAssignee,
   type PropertyCategory,
   type PropertyInput,
   type PropertyRecord,
@@ -104,12 +105,14 @@ function TextArea({ name, label, draft, set, hint }: FieldProps) {
   );
 }
 
-export function PropertyFormModal({ initial, onCancel, onSaved }: {
+export function PropertyFormModal({ initial, staff, onCancel, onSaved }: {
+  staff?: PropertyAssignee[];
   initial?: PropertyRecord;
   onCancel: () => void;
   onSaved: (property: PropertyRecord) => void;
 }) {
-  const { owners } = useLeadsStore();
+  const { currentUser, isManager } = useLeadsStore();
+  const [assignment, setAssignment] = useState<string | undefined>();
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial ? { ...initial, status: normalizePropertyStatus(initial.status, initial.propertyFor ?? "") } : EMPTY_PROPERTY));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -142,9 +145,10 @@ export function PropertyFormModal({ initial, onCancel, onSaved }: {
     }
     setSaving(true);
     try {
+      const property = { ...parsed.value, assignedUserId: assignment };
       onSaved(initial
-        ? await updateProperty(initial.id, { property: parsed.value })
-        : await createProperty(parsed.value));
+        ? await updateProperty(initial.id, { property })
+        : await createProperty(property));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the property.");
       setSaving(false);
@@ -189,7 +193,26 @@ export function PropertyFormModal({ initial, onCancel, onSaved }: {
             <TextField name="title" label="Property name" placeholder="e.g. Sea-facing 3 BHK" span={2} {...f} />
             <SelectField name="status" label="Property status" options={propertyStatusOptions(draft.propertyFor)} {...f} />
             <TextField name="project" label="Project name" list="pf-projects" span={2} {...f} />
-            <SelectField name="assignedTo" label="Assigned to" options={owners} {...f} />
+            <div>
+              <label htmlFor="pf-assignedTo" className="mb-1 block text-[12.5px] font-medium text-slate-700">Assigned to</label>
+              {isManager ? (
+                <select
+                  id="pf-assignedTo"
+                  value={assignment ?? initial?.assignedUserId ?? (initial?.assignedTo ? "legacy" : "")}
+                  onChange={(event) => setAssignment(event.target.value === "legacy" ? undefined : event.target.value)}
+                  disabled={!staff}
+                  className={inputClass}
+                >
+                  <option value="">Unassigned</option>
+                  {initial?.assignedTo && !initial.assignedUserId && (
+                    <option value="legacy">{initial.assignedTo} (imported)</option>
+                  )}
+                  {staff?.map(({ id, name, email }) => <option key={id} value={id}>{name} · {email}</option>)}
+                </select>
+              ) : (
+                <input id="pf-assignedTo" value={initial?.assignedTo || currentUser} readOnly className={inputClass} />
+              )}
+            </div>
           </Section>
 
           <Section title="Size & layout">

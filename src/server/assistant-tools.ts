@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { Access } from "@/server/properties";
+import { propertyScope, type Access } from "@/server/properties";
 
 /**
  * Read-only lookups the AI assistant may call. Each one runs a fixed, parameterized query,
@@ -215,8 +215,9 @@ async function countBy(pool: Pool, table: string, w: Where, groupColumn: string 
   return { total: Number(total.rows[0].n), ...(groups && { groups }) };
 }
 
-function propertyWhere(a: Args): Where {
+function propertyWhere(access: Access, a: Args): Where {
   const w: Where = { clauses: [], values: [] };
+  w.clauses.push(propertyScope(access, w.values));
   addEq(w, "status", a.status);
   addEq(w, "category", a.category);
   addEq(w, "property_for", a.propertyFor);
@@ -233,10 +234,10 @@ const PROPERTY_GROUPS: Record<string, string> = {
   locality: "locality", project: "project", assignedTo: "assigned_to",
 };
 
-async function listProperties(pool: Pool, a: Args) {
-  const w = propertyWhere(a);
+async function listProperties(access: Access, a: Args) {
+  const w = propertyWhere(access, a);
   w.values.push(limitOf(a.limit));
-  const rows = await pool.query(
+  const rows = await access.pool.query(
     `SELECT property_code AS code, title, project, property_for AS "for", category, sub_type AS type, bhk,
             price, expected_rent AS rent, area_sqft AS "areaSqft", locality, city, status, assigned_to AS "assignedTo"
      FROM propdesk.properties WHERE deleted_at IS NULL ${whereSql(w)}
@@ -302,8 +303,8 @@ async function runToolOnce(access: Access, name: string, args: Args): Promise<un
     switch (name) {
       case "count_leads": return await countLeads(access, args);
       case "list_leads": return await listLeads(access, args);
-      case "count_properties": return await countBy(access.pool, "properties", propertyWhere(args), PROPERTY_GROUPS[str(args.groupBy)]);
-      case "list_properties": return await listProperties(access.pool, args);
+      case "count_properties": return await countBy(access.pool, "properties", propertyWhere(access, args), PROPERTY_GROUPS[str(args.groupBy)]);
+      case "list_properties": return await listProperties(access, args);
       case "count_requirements": return await countBy(access.pool, "requirements", requirementWhere(args), REQUIREMENT_GROUPS[str(args.groupBy)]);
       case "list_requirements": return await listRequirements(access.pool, args);
       case "count_contacts": return await countBy(access.pool, "contacts", contactWhere(args), { city: "city", assignedTo: "assigned_to" }[str(args.groupBy)]);
