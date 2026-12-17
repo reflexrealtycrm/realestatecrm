@@ -275,8 +275,8 @@ function getServerIntegrationsSnapshot(): IntegrationItem[] {
   return initialIntegrations;
 }
 
-function updateLeadsStore(updater: (prev: Lead[]) => Lead[]) {
-  if (updateCrmRecords("leads", updater)) return;
+function updateLeadsStore(updater: (prev: Lead[]) => Lead[], movedLeadId?: string) {
+  if (updateCrmRecords("leads", updater, movedLeadId)) return;
   const next = updater(getLeadsSnapshot());
   cachedLeads = next;
   try {
@@ -435,7 +435,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         };
 
         return placeLeadAtStageIndex(prev, updatedLead, toStage, targetIndex);
-      });
+      }, leadId);
     },
     [],
   );
@@ -446,7 +446,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         const target = prev.find((l) => l.id === leadId);
         if (!target) return prev;
         return placeLeadAtStageIndex(prev, target, stage, targetIndex);
-      });
+      }, leadId);
     },
     [],
   );
